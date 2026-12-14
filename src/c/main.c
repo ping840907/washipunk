@@ -1,0 +1,264 @@
+#include <pebble.h>
+#include <string.h>
+#include "settings.h"
+#include "time_format.h"
+#include "render.h"
+#include "glyph_atlas.h"
+
+#define ANIM_STEP_MS 33
+#define ANIM_DURATION_MS 420
+
+static Window *s_window;
+static Layer *s_canvas_layer;
+static WatchSettings s_settings;
+static WatchDisplayState s_state;
+static AppTimer *s_anim_timer;
+static bool s_initialized = false;
+static int s_min_anim_dur[4] = { 360, 360, 360, 360 };
+
+static void fill_minute_slots(int minute, bool uppercase, bool use_nian_sa,
+                              bool pad_zero, uint8_t out_slots[4]) {
+    uint8_t tmp[4];
+    int len = format_minute_glyphs(minute, uppercase, use_nian_sa, tmp);
+    int offset = 4 - len;
+    uint8_t fill = pad_zero ? (uppercase ? MIN_U0 : MIN_L0) : GLYPH_NONE;
+    for (int i = 0; i < 4; i++) {
+        out_slots[i] = (i < offset) ? fill : tmp[i - offset];
+    }
+}
+
+static void compute_target_state(struct tm *t, WatchDisplayState *dst) {
+    bool is_24h = clock_is_24h_style();
+
+    format_hour_glyphs(t->tm_hour, is_24h, s_settings.hour_uppercase,
+                       s_settings.hour_use_dian, s_settings.hour_pad_zero, dst->hour);
+    format_weekday_glyphs(t->tm_wday, dst->week);
+    format_weekday_glyphs((t->tm_wday + 1) % 7, dst->next_week);
+
+    dst->min_uppercase = s_settings.minute_uppercase;
+    dst->use_nian_sa = s_settings.use_nian_sa;
+    dst->min_pad_zero = s_settings.minute_pad_zero;
+    fill_minute_slots(t->tm_min, dst->min_uppercase, dst->use_nian_sa,
+                      dst->min_pad_zero, dst->min_slots);
+
+    int month = t->tm_mon + 1;
+    int day = t->tm_mday;
+    format_date_glyphs(month, day, s_settings.month_uppercase, s_settings.day_uppercase, dst->date);
+
+    dst->theme.chassis_bg = s_settings.color_chassis_bg.argb;
+    dst->theme.mech = s_settings.color_mech.argb;
+    dst->theme.paper = s_settings.color_paper.argb;
+    dst->theme.hour_text = s_settings.color_hour_text.argb;
+    dst->theme.minute_text = s_settings.color_minute_text.argb;
+    dst->theme.date_text = s_settings.color_date_text.argb;
+    dst->theme.accent = s_settings.color_accent.argb;
+}
+
+static void settle_previous_state(WatchDisplayState *st) {
+    memcpy(st->prev_hour, st->hour, sizeof(st->hour));
+    memcpy(st->prev_week, st->week, sizeof(st->week));
+    memcpy(st->prev_min_slots, st->min_slots, sizeof(st->min_slots));
+    memcpy(st->prev_date, st->date, sizeof(st->date));
+}
+
+static void settle_all_anims(WatchDisplayState *st) {
+    st->hour_anim_p = 1000;
+    st->week_anim_p = 1000;
+    st->date_anim_p = 1000;
+    for (int i = 0; i < 4; i++) {
+        st->min_anim_p[i] = 1000;
+    }
+}
+
+static bool any_anim_active(const WatchDisplayState *st) {
+    if (st->hour_anim_p < 1000 || st->week_anim_p < 1000 || st->date_anim_p < 1000) {
+        return true;
+    }
+    for (int i = 0; i < 4; i++) {
+        if (st->min_anim_p[i] < 1000) return true;
+    }
+    return false;
+}
+
+static void anim_timer_cb(void *context) {
+    s_anim_timer = NULL;
+
+    int step = (ANIM_STEP_MS * 1000) / ANIM_DURATION_MS;
+    if (s_state.hour_anim_p < 1000) s_state.hour_anim_p += step;
+    if (s_state.week_anim_p < 1000) s_state.week_anim_p += step;
+    if (s_state.date_anim_p < 1000) s_state.date_anim_p += step;
+
+    for (int i = 0; i < 4; i++) {
+        if (s_state.min_anim_p[i] < 1000) {
+            int dur = s_min_anim_dur[i] > 0 ? s_min_anim_dur[i] : 360;
+            int mstep = (ANIM_STEP_MS * 1000) / dur;
+            if (mstep < 1) mstep = 1;
+            s_state.min_anim_p[i] += mstep;
+        }
+        if (s_state.min_anim_p[i] >= 1000) {
+            s_state.min_anim_p[i] = 1000;
+            s_state.prev_min_slots[i] = s_state.min_slots[i];
+        }
+    }
+
+    if (s_state.hour_anim_p >= 1000) {
+        s_state.hour_anim_p = 1000;
+        memcpy(s_state.prev_hour, s_state.hour, sizeof(s_state.hour));
+    }
+    if (s_state.week_anim_p >= 1000) {
+        s_state.week_anim_p = 1000;
+        memcpy(s_state.prev_week, s_state.week, sizeof(s_state.week));
+    }
+    if (s_state.date_anim_p >= 1000) {
+        s_state.date_anim_p = 1000;
+        memcpy(s_state.prev_date, s_state.date, sizeof(s_state.date));
+    }
+
+    layer_mark_dirty(s_canvas_layer);
+
+    if (any_anim_active(&s_state)) {
+        s_anim_timer = app_timer_register(ANIM_STEP_MS, anim_timer_cb, NULL);
+    }
+}
+
+static void stop_anim_timer(void) {
+    if (s_anim_timer) {
+        app_timer_cancel(s_anim_timer);
+        s_anim_timer = NULL;
+    }
+}
+
+static void refresh_time(struct tm *t, bool animate) {
+    if (!t) return;
+
+    if (!s_initialized) {
+        compute_target_state(t, &s_state);
+        settle_previous_state(&s_state);
+        settle_all_anims(&s_state);
+        s_initialized = true;
+        layer_mark_dirty(s_canvas_layer);
+        return;
+    }
+
+    WatchDisplayState next_st = s_state;
+    compute_target_state(t, &next_st);
+
+    bool hour_changed = (memcmp(s_state.hour, next_st.hour, sizeof(s_state.hour)) != 0);
+    bool week_changed = (memcmp(s_state.week, next_st.week, sizeof(s_state.week)) != 0);
+    bool date_changed = (memcmp(s_state.date, next_st.date, sizeof(s_state.date)) != 0);
+
+    if (animate && s_settings.animation_enabled) {
+        if (hour_changed) {
+            memcpy(next_st.prev_hour, s_state.hour, sizeof(s_state.hour));
+            next_st.hour_anim_p = 0;
+        }
+        if (week_changed) {
+            memcpy(next_st.prev_week, s_state.week, sizeof(s_state.week));
+            next_st.week_anim_p = 0;
+        }
+        if (date_changed) {
+            memcpy(next_st.prev_date, s_state.date, sizeof(s_state.date));
+            next_st.date_anim_p = 0;
+        }
+
+        for (int i = 0; i < 4; i++) {
+            int steps = render_min_belt_steps(i, s_state.min_slots[i], next_st.min_slots[i],
+                                              next_st.min_uppercase, next_st.use_nian_sa,
+                                              next_st.min_pad_zero);
+            if (steps != 0) {
+                int abs_s = steps < 0 ? -steps : steps;
+                int dur = 360 + (abs_s - 1) * 140;
+                if (dur > 900) dur = 900;
+                s_min_anim_dur[i] = dur;
+                next_st.prev_min_slots[i] = s_state.min_slots[i];
+                next_st.min_anim_p[i] = 0;
+            } else {
+                next_st.prev_min_slots[i] = next_st.min_slots[i];
+                next_st.min_anim_p[i] = 1000;
+            }
+        }
+
+        s_state = next_st;
+        if (any_anim_active(&s_state)) {
+            stop_anim_timer();
+            s_anim_timer = app_timer_register(ANIM_STEP_MS, anim_timer_cb, NULL);
+        }
+    } else {
+        s_state = next_st;
+        settle_previous_state(&s_state);
+        settle_all_anims(&s_state);
+        stop_anim_timer();
+    }
+
+    layer_mark_dirty(s_canvas_layer);
+}
+
+static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
+    refresh_time(tick_time, true);
+}
+
+static void on_settings_changed(void) {
+    time_t now = time(NULL);
+    struct tm *t = localtime(&now);
+    refresh_time(t, false);
+}
+
+static void canvas_update_proc(Layer *layer, GContext *ctx) {
+    render_draw(ctx, &s_state);
+}
+
+static void window_load(Window *window) {
+    Layer *root = window_get_root_layer(window);
+    GRect bounds = layer_get_bounds(root);
+
+    s_canvas_layer = layer_create(bounds);
+    layer_set_update_proc(s_canvas_layer, canvas_update_proc);
+    layer_add_child(root, s_canvas_layer);
+
+    time_t now = time(NULL);
+    struct tm *t = localtime(&now);
+    refresh_time(t, false);
+}
+
+static void window_unload(Window *window) {
+    stop_anim_timer();
+    if (s_canvas_layer) {
+        layer_destroy(s_canvas_layer);
+        s_canvas_layer = NULL;
+    }
+}
+
+static void init(void) {
+    memset(&s_state, 0, sizeof(s_state));
+    if (!render_init()) {
+        APP_LOG(APP_LOG_LEVEL_ERROR, "Render init failed");
+    }
+    settings_init(&s_settings, on_settings_changed);
+
+    s_window = window_create();
+    window_set_background_color(s_window, GColorBlack);
+    window_set_window_handlers(s_window, (WindowHandlers) {
+        .load = window_load,
+        .unload = window_unload,
+    });
+    window_stack_push(s_window, true);
+
+    tick_timer_service_subscribe(MINUTE_UNIT, tick_handler);
+}
+
+static void deinit(void) {
+    tick_timer_service_unsubscribe();
+    stop_anim_timer();
+    settings_deinit();
+    render_deinit();
+    if (s_window) {
+        window_destroy(s_window);
+        s_window = NULL;
+    }
+}
+
+int main(void) {
+    init();
+    app_event_loop();
+    deinit();
+}

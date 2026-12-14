@@ -1,0 +1,51 @@
+#pragma once
+#include <pebble.h>
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef struct {
+    uint8_t chassis_bg;
+    uint8_t mech;
+    uint8_t paper;
+    uint8_t hour_text;
+    uint8_t minute_text;
+    uint8_t date_text;
+    uint8_t accent;
+} WatchTheme;
+
+typedef struct {
+    // Current settled or target state
+    uint8_t hour[3];
+    uint8_t week[2];
+    uint8_t min_slots[4];   // Right-aligned; unused left slots = GLYPH_NONE
+    uint8_t date[7];
+
+    // Previous state for transitions
+    uint8_t prev_hour[3];
+    uint8_t prev_week[2];
+    uint8_t prev_min_slots[4];
+    uint8_t prev_date[7];
+
+    // Next neighbor for weekday vertical belt preview
+    uint8_t next_week[2];
+
+    // Minute formatting context for per-belt circular neighbor lookup
+    bool min_uppercase;
+    bool use_nian_sa;
+    bool min_pad_zero;
+
+    // Color theme (ARGB8 values)
+    WatchTheme theme;
+
+    // Animation progress 0..1000 (1000 = settled)
+    int hour_anim_p;
+    int week_anim_p;
+    int min_anim_p[4];
+    int date_anim_p;
+} WatchDisplayState;
+
+bool render_init(void);
+void render_deinit(void);
+int render_min_belt_steps(int belt_idx, uint8_t prev_g, uint8_t curr_g,
+                          bool uppercase, bool use_nian_sa, bool pad_zero);
+void render_draw(GContext *ctx, const WatchDisplayState *state);

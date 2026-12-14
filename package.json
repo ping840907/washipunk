@@ -1,0 +1,72 @@
+{
+  "name": "zh-tw-tread-washi",
+  "author": "ping840907",
+  "version": "0.1.0",
+  "keywords": [
+    "pebble-app",
+    "watchface",
+    "chinese",
+    "emery"
+  ],
+  "private": true,
+  "dependencies": {
+    "pebble-clay": "^1.0.4"
+  },
+  "pebble": {
+    "displayName": "時律・和紙履帶",
+    "uuid": "9c7d4b2a-8f31-4e6c-b19e-5a2d7c8f1042",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "capabilities": [
+      "configurable"
+    ],
+    "targetPlatforms": [
+      "emery"
+    ],
+    "watchapp": {
+      "watchface": true
+    },
+    "messageKeys": {
+      "KEY_HOUR_UPPERCASE": 0,
+      "KEY_MINUTE_UPPERCASE": 1,
+      "KEY_USE_NIAN_SA": 2,
+      "KEY_MONTH_UPPERCASE": 3,
+      "KEY_DAY_UPPERCASE": 4,
+      "KEY_ANIMATION_ENABLED": 5,
+      "KEY_COLOR_CHASSIS_BG": 6,
+      "KEY_COLOR_MECH": 7,
+      "KEY_COLOR_PAPER": 8,
+      "KEY_COLOR_HOUR_TEXT": 9,
+      "KEY_COLOR_MINUTE_TEXT": 10,
+      "KEY_COLOR_DATE_TEXT": 11,
+      "KEY_COLOR_ACCENT": 12,
+      "KEY_HOUR_USE_DIAN": 13,
+      "KEY_HOUR_PAD_ZERO": 14,
+      "KEY_MINUTE_PAD_ZERO": 15
+    },
+    "resources": {
+      "media": [
+        {
+          "type": "raw",
+          "name": "GLYPH_ATLAS_HOUR",
+          "file": "data/hour_atlas.bin"
+        },
+        {
+          "type": "raw",
+          "name": "GLYPH_ATLAS_WEEK",
+          "file": "data/week_atlas.bin"
+        },
+        {
+          "type": "raw",
+          "name": "GLYPH_ATLAS_MIN",
+          "file": "data/min_atlas.bin"
+        },
+        {
+          "type": "raw",
+          "name": "GLYPH_ATLAS_DATE",
+          "file": "data/date_atlas.bin"
+        }
+      ]
+    }
+  }
+}

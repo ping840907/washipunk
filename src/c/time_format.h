@@ -1,0 +1,9 @@
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+
+void format_hour_glyphs(int tm_hour, bool is_24h, bool uppercase,
+                        bool use_dian, bool pad_zero, uint8_t out[3]);
+void format_weekday_glyphs(int tm_wday, uint8_t out[2]);
+int format_minute_glyphs(int minute, bool uppercase, bool use_nian_sa, uint8_t out[4]);
+int format_date_glyphs(int month, int day, bool month_upper, bool day_upper, uint8_t out[7]);
