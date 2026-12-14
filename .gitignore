@@ -1,0 +1,6 @@
+build/
+node_modules/
+tools/fonts/
+tools/preview_*.png
+.lock-waf*
+
