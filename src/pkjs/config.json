@@ -1,0 +1,147 @@
+[
+  {
+    "type": "heading",
+    "defaultValue": "時律・和紙履帶 設定"
+  },
+  {
+    "type": "section",
+    "items": [
+      {
+        "type": "heading",
+        "defaultValue": "色彩配置"
+      },
+      {
+        "type": "color",
+        "messageKey": "KEY_COLOR_CHASSIS_BG",
+        "defaultValue": "000000",
+        "label": "底艙背景色",
+        "sunlight": true,
+        "allowGray": true
+      },
+      {
+        "type": "color",
+        "messageKey": "KEY_COLOR_MECH",
+        "defaultValue": "555555",
+        "label": "機械結構色（齒輪／夾板／滾軸）",
+        "sunlight": true,
+        "allowGray": true
+      },
+      {
+        "type": "color",
+        "messageKey": "KEY_COLOR_PAPER",
+        "defaultValue": "FFFFFF",
+        "label": "和紙零件底色",
+        "sunlight": true,
+        "allowGray": true
+      },
+      {
+        "type": "color",
+        "messageKey": "KEY_COLOR_HOUR_TEXT",
+        "defaultValue": "000000",
+        "label": "小時文字色",
+        "sunlight": true,
+        "allowGray": true
+      },
+      {
+        "type": "color",
+        "messageKey": "KEY_COLOR_MINUTE_TEXT",
+        "defaultValue": "000000",
+        "label": "分鐘文字色",
+        "sunlight": true,
+        "allowGray": true
+      },
+      {
+        "type": "color",
+        "messageKey": "KEY_COLOR_DATE_TEXT",
+        "defaultValue": "000000",
+        "label": "星期與日期文字色",
+        "sunlight": true,
+        "allowGray": true
+      },
+      {
+        "type": "color",
+        "messageKey": "KEY_COLOR_ACCENT",
+        "defaultValue": "FF0000",
+        "label": "點綴色（指針／紅寶石軸承）",
+        "sunlight": true,
+        "allowGray": true
+      }
+    ]
+  },
+  {
+    "type": "section",
+    "items": [
+      {
+        "type": "heading",
+        "defaultValue": "中文數字樣式"
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_HOUR_UPPERCASE",
+        "label": "小時使用大寫（壹貳參）",
+        "defaultValue": true
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_HOUR_USE_DIAN",
+        "label": "小時單位使用「點」（關閉為「時」）",
+        "defaultValue": false
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_HOUR_PAD_ZERO",
+        "label": "小時個位補零（如 零參點）",
+        "defaultValue": false
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_MINUTE_UPPERCASE",
+        "label": "分鐘使用大寫（壹貳參）",
+        "defaultValue": false
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_MINUTE_PAD_ZERO",
+        "label": "分鐘個位補零（如 〇五分）",
+        "defaultValue": false
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_USE_NIAN_SA",
+        "label": "分鐘使用「廿」「卅」縮寫",
+        "defaultValue": false
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_MONTH_UPPERCASE",
+        "label": "月份使用大寫（壹貳參）",
+        "defaultValue": true
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_DAY_UPPERCASE",
+        "label": "日期使用大寫（壹貳參）",
+        "defaultValue": false
+      }
+    ]
+  },
+  {
+    "type": "section",
+    "items": [
+      {
+        "type": "heading",
+        "defaultValue": "機械動態"
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_ANIMATION_ENABLED",
+        "label": "啟用翻轉與履帶動畫",
+        "defaultValue": true
+      }
+    ]
+  },
+  {
+    "type": "submit",
+    "defaultValue": "儲存設定"
+  }
+]
