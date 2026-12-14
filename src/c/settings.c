@@ -1,0 +1,98 @@
+#include <pebble.h>
+#include "settings.h"
+
+static WatchSettings *s_settings = NULL;
+static SettingsChangedCallback s_on_changed = NULL;
+
+static bool read_bool_or_default(uint32_t key, bool fallback) {
+    return persist_exists(key) ? persist_read_bool(key) : fallback;
+}
+
+static GColor read_color_or_default(uint32_t key, uint32_t default_hex) {
+    int32_t hex = persist_exists(key) ? persist_read_int(key) : (int32_t)default_hex;
+    return GColorFromHEX(hex);
+}
+
+static void handle_bool_tuple(DictionaryIterator *iter, uint32_t key, bool *dst, bool *changed) {
+    Tuple *t = dict_find(iter, key);
+    if (t) {
+        *dst = (t->value->int32 != 0);
+        persist_write_bool(key, *dst);
+        *changed = true;
+    }
+}
+
+static void handle_color_tuple(DictionaryIterator *iter, uint32_t key, GColor *dst, bool *changed) {
+    Tuple *t = dict_find(iter, key);
+    if (t) {
+        *dst = GColorFromHEX(t->value->int32);
+        persist_write_int(key, t->value->int32);
+        *changed = true;
+    }
+}
+
+static void inbox_received_handler(DictionaryIterator *iter, void *context) {
+    if (!iter || !s_settings) return;
+
+    bool changed = false;
+
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_HOUR_UPPERCASE, &s_settings->hour_uppercase, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_HOUR_USE_DIAN, &s_settings->hour_use_dian, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_HOUR_PAD_ZERO, &s_settings->hour_pad_zero, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_MINUTE_UPPERCASE, &s_settings->minute_uppercase, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_MINUTE_PAD_ZERO, &s_settings->minute_pad_zero, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_USE_NIAN_SA, &s_settings->use_nian_sa, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_MONTH_UPPERCASE, &s_settings->month_uppercase, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_DAY_UPPERCASE, &s_settings->day_uppercase, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_ANIMATION_ENABLED, &s_settings->animation_enabled, &changed);
+
+    handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_CHASSIS_BG, &s_settings->color_chassis_bg, &changed);
+    handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_MECH, &s_settings->color_mech, &changed);
+    handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_PAPER, &s_settings->color_paper, &changed);
+    handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_HOUR_TEXT, &s_settings->color_hour_text, &changed);
+    handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_MINUTE_TEXT, &s_settings->color_minute_text, &changed);
+    handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_DATE_TEXT, &s_settings->color_date_text, &changed);
+    handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_ACCENT, &s_settings->color_accent, &changed);
+
+    if (changed && s_on_changed) {
+        s_on_changed();
+    }
+}
+
+static void inbox_dropped_handler(AppMessageResult reason, void *context) {
+    APP_LOG(APP_LOG_LEVEL_WARNING, "AppMessage dropped: %d", (int)reason);
+}
+
+void settings_init(WatchSettings *settings, SettingsChangedCallback on_changed) {
+    s_settings = settings;
+    s_on_changed = on_changed;
+
+    // Default casing matches zh-TW_Pixel
+    s_settings->hour_uppercase = read_bool_or_default(MESSAGE_KEY_KEY_HOUR_UPPERCASE, true);
+    s_settings->hour_use_dian = read_bool_or_default(MESSAGE_KEY_KEY_HOUR_USE_DIAN, false);
+    s_settings->hour_pad_zero = read_bool_or_default(MESSAGE_KEY_KEY_HOUR_PAD_ZERO, false);
+    s_settings->minute_uppercase = read_bool_or_default(MESSAGE_KEY_KEY_MINUTE_UPPERCASE, false);
+    s_settings->minute_pad_zero = read_bool_or_default(MESSAGE_KEY_KEY_MINUTE_PAD_ZERO, false);
+    s_settings->use_nian_sa = read_bool_or_default(MESSAGE_KEY_KEY_USE_NIAN_SA, false);
+    s_settings->month_uppercase = read_bool_or_default(MESSAGE_KEY_KEY_MONTH_UPPERCASE, true);
+    s_settings->day_uppercase = read_bool_or_default(MESSAGE_KEY_KEY_DAY_UPPERCASE, false);
+    s_settings->animation_enabled = read_bool_or_default(MESSAGE_KEY_KEY_ANIMATION_ENABLED, true);
+
+    s_settings->color_chassis_bg = read_color_or_default(MESSAGE_KEY_KEY_COLOR_CHASSIS_BG, 0x000000);
+    s_settings->color_mech = read_color_or_default(MESSAGE_KEY_KEY_COLOR_MECH, 0x555555);
+    s_settings->color_paper = read_color_or_default(MESSAGE_KEY_KEY_COLOR_PAPER, 0xFFFFFF);
+    s_settings->color_hour_text = read_color_or_default(MESSAGE_KEY_KEY_COLOR_HOUR_TEXT, 0x000000);
+    s_settings->color_minute_text = read_color_or_default(MESSAGE_KEY_KEY_COLOR_MINUTE_TEXT, 0x000000);
+    s_settings->color_date_text = read_color_or_default(MESSAGE_KEY_KEY_COLOR_DATE_TEXT, 0x000000);
+    s_settings->color_accent = read_color_or_default(MESSAGE_KEY_KEY_COLOR_ACCENT, 0xFF0000);
+
+    app_message_register_inbox_received(inbox_received_handler);
+    app_message_register_inbox_dropped(inbox_dropped_handler);
+    app_message_open(320, 64);
+}
+
+void settings_deinit(void) {
+    app_message_deregister_callbacks();
+    s_settings = NULL;
+    s_on_changed = NULL;
+}

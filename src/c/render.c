@@ -1,0 +1,891 @@
+#include "render.h"
+#include "glyph_atlas.h"
+#include <stdlib.h>
+#include <string.h>
+
+#define SCREEN_W 200
+#define SCREEN_H 228
+
+// 4 individual slanted minute belts tilted +12 deg clockwise from vertical (\)
+// sin(12°) ≈ 0.2079 (213/1024), cos(12°) ≈ 0.9781 (1002/1024)
+#define MIN_SIN_FP 213
+#define MIN_COS_FP 1002
+#define MIN_BELT_CY 126
+#define MIN_BELT_Y0 82
+#define MIN_BELT_Y1 170
+#define MIN_AP_Y0 106
+#define MIN_AP_Y1 146
+#define MIN_HALF_W 19
+#define MIN_EDGE_W 20
+#define MIN_S_PITCH 38
+
+typedef struct {
+    uint8_t *data;
+    uint16_t width;
+    uint16_t height;
+    uint16_t stride;
+    uint16_t glyph_bytes;
+    uint8_t count;
+} GlyphAtlas;
+
+typedef struct {
+    uint8_t aa[4];    // 0=unused, 1..3 = 2-bit ink levels blended on paper
+    uint8_t dim;      // muted non-current belt ink
+} InkRamp;
+
+typedef struct {
+    uint8_t chassis_bg;
+    uint8_t mech;
+    uint8_t mech_hi;
+    uint8_t mech_lo;
+    uint8_t paper[3]; // 0=bright front, 1=mid tilt, 2=steep tilt
+    uint8_t paper_speckle;
+    uint8_t paper_edge_hi;
+    uint8_t paper_edge_lo;
+    uint8_t accent;
+    uint8_t accent_dim;
+    InkRamp hour_ink[3]; // per tilt tier
+    InkRamp min_ink;
+    InkRamp date_ink[3]; // per tilt tier
+} ResolvedTheme;
+
+static GlyphAtlas s_hour_atlas;
+static GlyphAtlas s_week_atlas;
+static GlyphAtlas s_min_atlas;
+static GlyphAtlas s_date_atlas;
+
+static bool load_atlas(uint32_t res_id, GlyphAtlas *atlas,
+                       uint16_t w, uint16_t h, uint16_t stride,
+                       uint16_t glyph_bytes, uint8_t count) {
+    ResHandle rh = resource_get_handle(res_id);
+    size_t sz = resource_size(rh);
+    if (sz < (size_t)glyph_bytes * count) {
+        APP_LOG(APP_LOG_LEVEL_ERROR, "Atlas resource %lu too small: %zu", (unsigned long)res_id, sz);
+        return false;
+    }
+    atlas->data = malloc(sz);
+    if (!atlas->data) {
+        APP_LOG(APP_LOG_LEVEL_ERROR, "Failed to alloc %zu bytes for atlas", sz);
+        return false;
+    }
+    resource_load(rh, atlas->data, sz);
+    atlas->width = w;
+    atlas->height = h;
+    atlas->stride = stride;
+    atlas->glyph_bytes = glyph_bytes;
+    atlas->count = count;
+    return true;
+}
+
+bool render_init(void) {
+    bool ok = true;
+    ok &= load_atlas(RESOURCE_ID_GLYPH_ATLAS_HOUR, &s_hour_atlas,
+                     HOUR_GLYPH_W, HOUR_GLYPH_H, HOUR_GLYPH_STRIDE, HOUR_GLYPH_BYTES, HOUR_GLYPH_COUNT);
+    ok &= load_atlas(RESOURCE_ID_GLYPH_ATLAS_WEEK, &s_week_atlas,
+                     WEEK_GLYPH_W, WEEK_GLYPH_H, WEEK_GLYPH_STRIDE, WEEK_GLYPH_BYTES, WEEK_GLYPH_COUNT);
+    ok &= load_atlas(RESOURCE_ID_GLYPH_ATLAS_MIN, &s_min_atlas,
+                     MIN_GLYPH_W, MIN_GLYPH_H, MIN_GLYPH_STRIDE, MIN_GLYPH_BYTES, MIN_GLYPH_COUNT);
+    ok &= load_atlas(RESOURCE_ID_GLYPH_ATLAS_DATE, &s_date_atlas,
+                     DATE_GLYPH_W, DATE_GLYPH_H, DATE_GLYPH_STRIDE, DATE_GLYPH_BYTES, DATE_GLYPH_COUNT);
+    return ok;
+}
+
+void render_deinit(void) {
+    free(s_hour_atlas.data);
+    free(s_week_atlas.data);
+    free(s_min_atlas.data);
+    free(s_date_atlas.data);
+    memset(&s_hour_atlas, 0, sizeof(s_hour_atlas));
+    memset(&s_week_atlas, 0, sizeof(s_week_atlas));
+    memset(&s_min_atlas, 0, sizeof(s_min_atlas));
+    memset(&s_date_atlas, 0, sizeof(s_date_atlas));
+}
+
+// ==================== 64-Color Theme Interpolation ====================
+
+static uint8_t color_lerp(uint8_t c0, uint8_t c1, int w, int max_w) {
+    int r0 = (c0 >> 4) & 3, g0 = (c0 >> 2) & 3, b0 = c0 & 3;
+    int r1 = (c1 >> 4) & 3, g1 = (c1 >> 2) & 3, b1 = c1 & 3;
+    int half = max_w / 2;
+    int r = (r0 * (max_w - w) + r1 * w + half) / max_w;
+    int g = (g0 * (max_w - w) + g1 * w + half) / max_w;
+    int b = (b0 * (max_w - w) + b1 * w + half) / max_w;
+    return (uint8_t)(0xC0 | (r << 4) | (g << 2) | b);
+}
+
+static void build_ink_ramp(InkRamp *ramp, uint8_t surface, uint8_t ink) {
+    ramp->aa[0] = surface;
+    ramp->aa[1] = color_lerp(surface, ink, 1, 3);
+    ramp->aa[2] = color_lerp(surface, ink, 2, 3);
+    ramp->aa[3] = ink;
+    ramp->dim = color_lerp(surface, ink, 1, 3);
+}
+
+static void resolve_theme(const WatchTheme *src, ResolvedTheme *rt) {
+    rt->chassis_bg = src->chassis_bg;
+    rt->mech = src->mech;
+    rt->mech_hi = color_lerp(src->mech, GColorWhiteARGB8, 1, 2);
+    rt->mech_lo = color_lerp(src->mech, GColorBlackARGB8, 2, 3);
+
+    rt->paper[0] = src->paper;
+    rt->paper[1] = color_lerp(src->paper, GColorBlackARGB8, 1, 3);
+    rt->paper[2] = color_lerp(src->paper, GColorBlackARGB8, 2, 3);
+
+    int luma = ((src->paper >> 4) & 3) + ((src->paper >> 2) & 3) + (src->paper & 3);
+    rt->paper_speckle = (luma >= 5)
+        ? color_lerp(src->paper, GColorBlackARGB8, 1, 3)
+        : color_lerp(src->paper, GColorWhiteARGB8, 1, 3);
+
+    rt->paper_edge_hi = color_lerp(src->paper, src->mech, 1, 3);
+    rt->paper_edge_lo = color_lerp(src->paper, GColorBlackARGB8, 2, 3);
+
+    rt->accent = src->accent;
+    rt->accent_dim = color_lerp(src->accent, GColorBlackARGB8, 1, 3);
+
+    for (int t = 0; t < 3; t++) {
+        build_ink_ramp(&rt->hour_ink[t], rt->paper[t], src->hour_text);
+        build_ink_ramp(&rt->date_ink[t], rt->paper[t], src->date_text);
+    }
+    build_ink_ramp(&rt->min_ink, rt->paper[0], src->minute_text);
+}
+
+// ==================== Easing Helpers ====================
+
+static int ease_out_cubic(int t) {
+    if (t <= 0) return 0;
+    if (t >= 1000) return 1000;
+    int inv = 1000 - t;
+    int inv3 = ((inv * inv) / 1000 * inv) / 1000;
+    return 1000 - inv3;
+}
+
+static int ease_mechanical_detent(int t) {
+    if (t <= 0) return 0;
+    if (t >= 1000) return 1000;
+    if (t < 750) {
+        int u = (t * 1000) / 750;
+        return (ease_out_cubic(u) * 1045) / 1000;
+    } else {
+        int u = ((t - 750) * 1000) / 250;
+        return 1045 - (45 * ease_out_cubic(u)) / 1000;
+    }
+}
+
+// ==================== Framebuffer Primitives ====================
+
+static inline void fb_put_pixel(uint8_t *fb_data, int stride, int x, int y, uint8_t argb) {
+    if ((unsigned)x >= SCREEN_W || (unsigned)y >= SCREEN_H) return;
+    fb_data[y * stride + x] = argb;
+}
+
+static void fb_fill_rect(uint8_t *fb_data, int stride, int x, int y, int w, int h, uint8_t argb) {
+    int x0 = x < 0 ? 0 : x;
+    int y0 = y < 0 ? 0 : y;
+    int x1 = (x + w) > SCREEN_W ? SCREEN_W : (x + w);
+    int y1 = (y + h) > SCREEN_H ? SCREEN_H : (y + h);
+    for (int py = y0; py < y1; py++) {
+        memset(&fb_data[py * stride + x0], argb, (size_t)(x1 - x0));
+    }
+}
+
+static inline uint8_t washi_shade(const ResolvedTheme *rt, int x, int y, int tier) {
+    if (tier == 0) {
+        uint32_t h = (uint32_t)(x * 73 + y * 139 + (x ^ y) * 19);
+        if ((h & 63) == 0) return rt->paper_speckle;
+        return rt->paper[0];
+    }
+    return rt->paper[tier];
+}
+
+static void draw_washi_rect(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
+                            int x, int y, int w, int h, int tier) {
+    int x0 = x < 0 ? 0 : x;
+    int y0 = y < 0 ? 0 : y;
+    int x1 = (x + w) > SCREEN_W ? SCREEN_W : (x + w);
+    int y1 = (y + h) > SCREEN_H ? SCREEN_H : (y + h);
+    for (int py = y0; py < y1; py++) {
+        uint8_t *row = &fb_data[py * stride];
+        for (int px = x0; px < x1; px++) {
+            row[px] = washi_shade(rt, px, py, tier);
+        }
+    }
+}
+
+// ==================== Mechanical Movement Primitives ====================
+
+static void draw_screw(uint8_t *fb_data, int stride, const ResolvedTheme *rt, int cx, int cy) {
+    for (int dy = -2; dy <= 2; dy++) {
+        for (int dx = -2; dx <= 2; dx++) {
+            int d2 = dx * dx + dy * dy;
+            if (d2 > 5) continue;
+            uint8_t c;
+            if (dx == dy) {
+                c = rt->mech_lo;
+            } else if (d2 <= 2) {
+                c = rt->mech_hi;
+            } else {
+                c = rt->mech;
+            }
+            fb_put_pixel(fb_data, stride, cx + dx, cy + dy, c);
+        }
+    }
+}
+
+static void draw_gear(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
+                      int cx, int cy, int r_outer, int r_inner, int num_teeth,
+                      int32_t angle_offset, bool ruby_hub) {
+    int r_rim = r_inner - 3;
+    int r_hub = (r_inner / 3) + 1;
+    int r_outer2 = r_outer * r_outer;
+    int r_inner2 = r_inner * r_inner;
+    int r_rim2 = r_rim * r_rim;
+    int r_hub2 = r_hub * r_hub;
+
+    int y0 = cy - r_outer;
+    int y1 = cy + r_outer;
+    int x0 = cx - r_outer;
+    int x1 = cx + r_outer;
+    if (y0 < 0) y0 = 0;
+    if (y1 >= SCREEN_H) y1 = SCREEN_H - 1;
+    if (x0 < 0) x0 = 0;
+    if (x1 >= SCREEN_W) x1 = SCREEN_W - 1;
+
+    for (int py = y0; py <= y1; py++) {
+        int dy = py - cy;
+        uint8_t *row = fb_data + py * stride;
+        for (int px = x0; px <= x1; px++) {
+            int dx = px - cx;
+            int d2 = dx * dx + dy * dy;
+            if (d2 > r_outer2) continue;
+
+            if (d2 <= 3 && ruby_hub) {
+                row[px] = (d2 <= 1) ? rt->accent : rt->accent_dim;
+                continue;
+            }
+            if (d2 <= r_hub2) {
+                row[px] = (d2 <= r_hub2 - 3) ? rt->mech : rt->mech_hi;
+                continue;
+            }
+
+            int32_t ang = (atan2_lookup((int16_t)dy, (int16_t)dx) + angle_offset) & 0xFFFF;
+
+            if (d2 <= r_rim2) {
+                uint32_t frac = ((uint32_t)ang * 5U) & 0xFFFFU;
+                if (frac < 14000U || frac > 51535U) {
+                    row[px] = rt->mech;
+                }
+            } else if (d2 <= r_inner2) {
+                row[px] = rt->mech;
+            } else {
+                uint32_t tooth = (((uint32_t)ang * (uint32_t)num_teeth) >> 15) & 1U;
+                if (tooth == 0U) {
+                    row[px] = rt->mech;
+                }
+            }
+        }
+    }
+}
+
+static void draw_cylindrical_roller(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
+                                    int x, int y, int w, int h) {
+    fb_fill_rect(fb_data, stride, x - 2, y + 1, 2, 1, rt->mech_hi);
+    fb_fill_rect(fb_data, stride, x + w, y + 1, 2, 1, rt->mech_hi);
+
+    fb_fill_rect(fb_data, stride, x, y, w, 1, rt->mech_hi);
+    if (h > 2) {
+        fb_fill_rect(fb_data, stride, x, y + 1, w, h - 2, rt->mech);
+    }
+    fb_fill_rect(fb_data, stride, x, y + h - 1, w, 1, rt->mech_lo);
+
+    fb_fill_rect(fb_data, stride, x + 1, y, 2, h, rt->mech);
+    fb_fill_rect(fb_data, stride, x + w - 3, y, 2, h, rt->mech);
+}
+
+static void draw_drive_axle(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
+                            int x0, int x1, int y_center) {
+    int w = x1 - x0;
+    fb_fill_rect(fb_data, stride, x0, y_center - 1, w, 1, rt->mech_hi);
+    fb_fill_rect(fb_data, stride, x0, y_center,     w, 1, rt->mech);
+    fb_fill_rect(fb_data, stride, x0, y_center + 1, w, 1, rt->mech_lo);
+}
+
+static void draw_skeleton_bridge(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
+                                 int x, int y, int w, int h) {
+    fb_fill_rect(fb_data, stride, x, y, w, h, rt->mech);
+    fb_fill_rect(fb_data, stride, x, y, w, 1, rt->mech_hi);
+    fb_fill_rect(fb_data, stride, x, y + h - 1, w, 1, rt->mech_lo);
+}
+
+// ==================== Unified Skeletonized Chassis ====================
+
+static void draw_mechanical_chassis(uint8_t *fb_data, int stride,
+                                    const WatchDisplayState *state,
+                                    const ResolvedTheme *rt) {
+    fb_fill_rect(fb_data, stride, 0, 0, SCREEN_W, SCREEN_H, rt->chassis_bg);
+
+    int32_t gear_rot = 0;
+    for (int i = 0; i < 4; i++) {
+        if (state->min_anim_p[i] < 1000) {
+            int steps = render_min_belt_steps(i, state->prev_min_slots[i], state->min_slots[i],
+                                              state->min_uppercase, state->use_nian_sa,
+                                              state->min_pad_zero);
+            int abs_s = steps < 0 ? -steps : steps;
+            if (abs_s == 0) abs_s = 1;
+            gear_rot += (state->min_anim_p[i] * 5460 * abs_s) / 1000;
+        }
+    }
+    if (state->hour_anim_p < 1000) {
+        gear_rot += (state->hour_anim_p * 8192) / 1000;
+    }
+    if (state->week_anim_p < 1000) {
+        gear_rot += (state->week_anim_p * 8192) / 1000;
+    }
+    if (state->date_anim_p < 1000) {
+        gear_rot += (state->date_anim_p * 5460) / 1000;
+    }
+
+    draw_skeleton_bridge(fb_data, stride, rt, 20, 74, 158, 5);
+    draw_skeleton_bridge(fb_data, stride, rt, 2, 173, 196, 5);
+    draw_skeleton_bridge(fb_data, stride, rt, 152, 8, 8, 170);
+
+    for (int y = 80; y < 174; y++) {
+        int x_s1 = 44 + ((y - 80) * 20) / 94;
+        int x_s2 = 136 - ((y - 80) * 18) / 94;
+        fb_fill_rect(fb_data, stride, x_s1, y, 4, 1, rt->mech);
+        fb_fill_rect(fb_data, stride, x_s2, y, 4, 1, rt->mech);
+    }
+
+    draw_gear(fb_data, stride, rt, 18, 76, 15, 11, 14, gear_rot, true);
+    draw_gear(fb_data, stride, rt, 62, 74, 11, 8, 10, -gear_rot + 1800, false);
+    draw_gear(fb_data, stride, rt, 154, 72, 16, 12, 14, gear_rot + 900, true);
+
+    draw_gear(fb_data, stride, rt, 54, 126, 15, 11, 12, -gear_rot, false);
+    draw_gear(fb_data, stride, rt, 100, 126, 17, 13, 14, gear_rot + 1200, true);
+    draw_gear(fb_data, stride, rt, 146, 126, 15, 11, 12, -gear_rot + 600, false);
+
+    draw_gear(fb_data, stride, rt, 16, 175, 14, 10, 12, gear_rot + 400, true);
+    draw_gear(fb_data, stride, rt, 184, 175, 13, 9, 12, -gear_rot, false);
+
+    draw_drive_axle(fb_data, stride, rt, 1, 156, 39);
+    draw_drive_axle(fb_data, stride, rt, 1, 199, 200);
+
+    draw_screw(fb_data, stride, rt, 4, 39);
+    draw_screw(fb_data, stride, rt, 154, 39);
+    draw_screw(fb_data, stride, rt, 156, 76);
+    draw_screw(fb_data, stride, rt, 156, 175);
+    draw_screw(fb_data, stride, rt, 3, 200);
+    draw_screw(fb_data, stride, rt, 196, 200);
+}
+
+// ==================== 2-bit Glyph Blitter ====================
+
+static void blit_glyph_2bit(uint8_t *fb_data, int stride,
+                            const GlyphAtlas *atlas, uint8_t glyph_id,
+                            int dst_x, int dst_y, int dst_h,
+                            int clip_x0, int clip_y0, int clip_x1, int clip_y1,
+                            const InkRamp *ramp, bool dim) {
+    if (!atlas->data || glyph_id == GLYPH_NONE || glyph_id >= atlas->count || dst_h <= 0) {
+        return;
+    }
+
+    const uint8_t *gdata = atlas->data + (size_t)glyph_id * atlas->glyph_bytes;
+    int gw = atlas->width;
+    int gh = atlas->height;
+    int gstride = atlas->stride;
+
+    int y0 = dst_y < clip_y0 ? clip_y0 : dst_y;
+    int y1 = (dst_y + dst_h) > clip_y1 ? clip_y1 : (dst_y + dst_h);
+    if (y0 < 0) y0 = 0;
+    if (y1 > SCREEN_H) y1 = SCREEN_H;
+
+    int x0 = dst_x < clip_x0 ? clip_x0 : dst_x;
+    int x1 = (dst_x + gw) > clip_x1 ? clip_x1 : (dst_x + gw);
+    if (x0 < 0) x0 = 0;
+    if (x1 > SCREEN_W) x1 = SCREEN_W;
+
+    for (int py = y0; py < y1; py++) {
+        int sy = ((py - dst_y) * gh) / dst_h;
+        if (sy < 0) sy = 0;
+        if (sy >= gh) sy = gh - 1;
+        const uint8_t *grow = gdata + sy * gstride;
+        uint8_t *fb_row = fb_data + py * stride;
+
+        for (int px = x0; px < x1; px++) {
+            int sx = px - dst_x;
+            uint8_t level = (grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03;
+            if (level == 0) continue;
+
+            if (dim) {
+                if (level >= 2) {
+                    fb_row[px] = ramp->dim;
+                }
+            } else {
+                fb_row[px] = ramp->aa[level];
+            }
+        }
+    }
+}
+
+// ==================== 3D Cube Flip Tile (Hour & Date) ====================
+
+static void draw_cube_flip_tile(uint8_t *fb_data, int stride,
+                                const ResolvedTheme *rt,
+                                const GlyphAtlas *atlas,
+                                const InkRamp ink_tiers[3],
+                                uint8_t old_glyph, uint8_t new_glyph,
+                                int tx, int ty, int tw, int th,
+                                int pad_x, int pad_y,
+                                int anim_p, int shaft_y) {
+    fb_fill_rect(fb_data, stride, tx + 2, ty + 2, tw, th, GColorBlackARGB8);
+
+    if (anim_p >= 1000 || old_glyph == new_glyph) {
+        draw_washi_rect(fb_data, stride, rt, tx, ty, tw, th, 0);
+        fb_fill_rect(fb_data, stride, tx, ty, tw, 1, rt->paper_edge_hi);
+        fb_fill_rect(fb_data, stride, tx, ty, 1, th, rt->paper_edge_hi);
+        fb_fill_rect(fb_data, stride, tx, ty + th - 1, tw, 1, rt->paper_edge_lo);
+        fb_fill_rect(fb_data, stride, tx + tw - 1, ty, 1, th, rt->paper_edge_lo);
+
+        blit_glyph_2bit(fb_data, stride, atlas, new_glyph,
+                        tx + pad_x, ty + pad_y, atlas->height,
+                        tx + 1, ty + 1, tx + tw - 1, ty + th - 1,
+                        &ink_tiers[0], false);
+
+        fb_fill_rect(fb_data, stride, tx, shaft_y - 1, 2, 3, rt->mech);
+        fb_fill_rect(fb_data, stride, tx + tw - 2, shaft_y - 1, 2, 3, rt->mech);
+        return;
+    }
+
+    int eased = ease_out_cubic(anim_p);
+    int32_t angle = (eased * (TRIG_MAX_ANGLE / 4)) / 1000;
+    int32_t c = cos_lookup(angle);
+    int32_t s = sin_lookup(angle);
+
+    int h_a = (th * c) / TRIG_MAX_RATIO;
+    int h_b = (th * s) / TRIG_MAX_RATIO;
+    int total_h = h_a + h_b;
+    if (total_h > th + 4) {
+        h_a = (h_a * (th + 4)) / total_h;
+        h_b = (th + 4) - h_a;
+        total_h = th + 4;
+    }
+
+    int cy = ty + th / 2;
+    int y_top = cy - total_h / 2;
+    int y_seam = y_top + h_a;
+
+    int tier_a = (h_a * 3 > th * 2) ? 0 : (h_a * 3 > th ? 1 : 2);
+    int tier_b = (h_b * 3 > th * 2) ? 0 : (h_b * 3 > th ? 1 : 2);
+
+    if (h_a > 1) {
+        draw_washi_rect(fb_data, stride, rt, tx, y_top, tw, h_a, tier_a);
+        fb_fill_rect(fb_data, stride, tx, y_top, tw, 1, rt->paper_edge_hi);
+
+        int gh_a = (atlas->height * h_a) / th;
+        int gy_a = y_top + (pad_y * h_a) / th;
+        blit_glyph_2bit(fb_data, stride, atlas, old_glyph,
+                        tx + pad_x, gy_a, gh_a,
+                        tx + 1, y_top, tx + tw - 1, y_seam,
+                        &ink_tiers[tier_a], false);
+    }
+
+    if (h_b > 1) {
+        draw_washi_rect(fb_data, stride, rt, tx, y_seam, tw, h_b, tier_b);
+        fb_fill_rect(fb_data, stride, tx, y_seam + h_b - 1, tw, 1, rt->paper_edge_lo);
+
+        int gh_b = (atlas->height * h_b) / th;
+        int gy_b = y_seam + (pad_y * h_b) / th;
+        blit_glyph_2bit(fb_data, stride, atlas, new_glyph,
+                        tx + pad_x, gy_b, gh_b,
+                        tx + 1, y_seam, tx + tw - 1, y_seam + h_b,
+                        &ink_tiers[tier_b], false);
+    }
+
+    fb_fill_rect(fb_data, stride, tx, y_seam, tw, 1, GColorBlackARGB8);
+}
+
+// ==================== Top-Left Hour Flip Blocks ====================
+
+static void draw_hour_section(uint8_t *fb_data, int stride,
+                              const WatchDisplayState *state,
+                              const ResolvedTheme *rt) {
+    for (int i = 0; i < 3; i++) {
+        int tx = 6 + i * 49;
+        int ty = 8;
+        draw_cube_flip_tile(fb_data, stride, rt, &s_hour_atlas, rt->hour_ink,
+                            state->prev_hour[i], state->hour[i],
+                            tx, ty, 46, 62, 1, 7,
+                            state->hour_anim_p, 39);
+    }
+}
+
+// ==================== Top-Right Weekday Vertical Belt ====================
+
+static void draw_weekday_tread(uint8_t *fb_data, int stride,
+                               const WatchDisplayState *state,
+                               const ResolvedTheme *rt) {
+    const int belt_x0 = 161;
+    const int belt_x1 = 193;
+    const int belt_y0 = 9;
+    const int belt_y1 = 69;
+    const int win_y0 = 15;
+    const int win_y1 = 63;
+    const int glyph_x = 166;
+
+    fb_fill_rect(fb_data, stride, belt_x0 + 2, belt_y0, belt_x1 - belt_x0, belt_y1 - belt_y0, GColorBlackARGB8);
+
+    draw_washi_rect(fb_data, stride, rt, belt_x0, belt_y0, belt_x1 - belt_x0, belt_y1 - belt_y0, 0);
+    fb_fill_rect(fb_data, stride, belt_x0 - 1, belt_y0, 1, belt_y1 - belt_y0, rt->mech);
+    fb_fill_rect(fb_data, stride, belt_x1, belt_y0, 1, belt_y1 - belt_y0, rt->mech);
+
+    int slide_y = 0;
+    if (state->week_anim_p < 1000) {
+        int eased = ease_mechanical_detent(state->week_anim_p);
+        slide_y = (48 * (1000 - eased)) / 1000;
+    }
+
+    for (int py = belt_y0 + ((slide_y % 7) + 7) % 7; py < belt_y1 - 1; py += 7) {
+        fb_fill_rect(fb_data, stride, belt_x0 + 1, py, 2, 2, rt->chassis_bg);
+        fb_fill_rect(fb_data, stride, belt_x1 - 3, py, 2, 2, rt->chassis_bg);
+    }
+
+    struct {
+        uint8_t glyph;
+        int center_y;
+    } items[5];
+
+    int count = 0;
+    if (state->week_anim_p < 1000) {
+        items[count].glyph = state->prev_week[0];
+        items[count++].center_y = 27 + slide_y - 48;
+        items[count].glyph = state->prev_week[1];
+        items[count++].center_y = 51 + slide_y - 48;
+    } else {
+        uint8_t prev_c1 = (state->week[1] == WEEK_RI) ? WEEK_L6 :
+                          (state->week[1] == WEEK_L1) ? WEEK_RI : (uint8_t)(state->week[1] - 1);
+        items[count].glyph = prev_c1;
+        items[count++].center_y = 3;
+    }
+
+    items[count].glyph = state->week[0];
+    items[count++].center_y = 27 + slide_y;
+    items[count].glyph = state->week[1];
+    items[count++].center_y = 51 + slide_y;
+
+    items[count].glyph = state->next_week[0];
+    items[count++].center_y = 75 + slide_y;
+
+    for (int i = 0; i < count; i++) {
+        int gy = items[i].center_y - WEEK_GLYPH_H / 2;
+        blit_glyph_2bit(fb_data, stride, &s_week_atlas, items[i].glyph,
+                        glyph_x, gy, WEEK_GLYPH_H,
+                        belt_x0 + 3, belt_y0, belt_x1 - 3, win_y0,
+                        &rt->date_ink[0], true);
+        blit_glyph_2bit(fb_data, stride, &s_week_atlas, items[i].glyph,
+                        glyph_x, gy, WEEK_GLYPH_H,
+                        belt_x0 + 3, win_y0, belt_x1 - 3, win_y1,
+                        &rt->date_ink[0], false);
+        blit_glyph_2bit(fb_data, stride, &s_week_atlas, items[i].glyph,
+                        glyph_x, gy, WEEK_GLYPH_H,
+                        belt_x0 + 3, win_y1, belt_x1 - 3, belt_y1,
+                        &rt->date_ink[0], true);
+    }
+
+    int sep_ys[2] = { 14 + slide_y, 63 + slide_y };
+    for (int i = 0; i < 2; i++) {
+        int sy = sep_ys[i];
+        if (sy >= belt_y0 && sy < belt_y1) {
+            fb_fill_rect(fb_data, stride, 173, sy, 8, 1, rt->date_ink[0].dim);
+        }
+    }
+
+    draw_cylindrical_roller(fb_data, stride, rt, belt_x0 - 1, 6, (belt_x1 - belt_x0) + 2, 3);
+    draw_cylindrical_roller(fb_data, stride, rt, belt_x0 - 1, 69, (belt_x1 - belt_x0) + 2, 3);
+
+    int ptr_ys[2] = { win_y0, win_y1 };
+    for (int i = 0; i < 2; i++) {
+        int py = ptr_ys[i];
+        fb_fill_rect(fb_data, stride, belt_x0 - 3, py - 1, 2, 3, rt->accent);
+        fb_put_pixel(fb_data, stride, belt_x0 - 1, py, rt->accent);
+        fb_fill_rect(fb_data, stride, belt_x1 + 2, py - 1, 2, 3, rt->accent);
+        fb_put_pixel(fb_data, stride, belt_x1 + 1, py, rt->accent);
+    }
+}
+
+// ==================== Middle 4 Individual Slanted Minute Belts ====================
+
+static uint8_t min_digit_glyph(int d, bool uppercase) {
+    static const uint8_t upper[11] = {
+        MIN_U0, MIN_U1, MIN_U2, MIN_U3, MIN_U4,
+        MIN_U5, MIN_U6, MIN_U7, MIN_U8, MIN_U9, MIN_U10
+    };
+    static const uint8_t lower[11] = {
+        MIN_L0, MIN_L1, MIN_L2, MIN_L3, MIN_L4,
+        MIN_L5, MIN_L6, MIN_L7, MIN_L8, MIN_L9, MIN_L10
+    };
+    return uppercase ? upper[d] : lower[d];
+}
+
+static int get_belt_track(int belt_idx, bool uppercase, bool use_nian_sa,
+                          bool pad_zero, uint8_t seq[13]) {
+    if (belt_idx == 3) {
+        seq[0] = MIN_FEN;
+        return 1;
+    }
+    if (belt_idx == 0) {
+        seq[0] = GLYPH_NONE;
+        seq[1] = min_digit_glyph(2, uppercase);
+        seq[2] = min_digit_glyph(3, uppercase);
+        seq[3] = min_digit_glyph(4, uppercase);
+        seq[4] = min_digit_glyph(5, uppercase);
+        return 5;
+    }
+    if (belt_idx == 1) {
+        int pos = 0;
+        seq[pos++] = GLYPH_NONE;
+        if (pad_zero) {
+            seq[pos++] = min_digit_glyph(0, uppercase);
+        }
+        seq[pos++] = min_digit_glyph(10, uppercase);
+        seq[pos++] = use_nian_sa ? MIN_NIAN : min_digit_glyph(2, uppercase);
+        seq[pos++] = use_nian_sa ? MIN_SA   : min_digit_glyph(3, uppercase);
+        seq[pos++] = min_digit_glyph(4, uppercase);
+        seq[pos++] = min_digit_glyph(5, uppercase);
+        return pos;
+    }
+    for (int i = 0; i <= 10; i++) {
+        seq[i] = min_digit_glyph(i, uppercase);
+    }
+    int len = 11;
+    if (use_nian_sa) {
+        seq[len++] = MIN_NIAN;
+        seq[len++] = MIN_SA;
+    }
+    return len;
+}
+
+static int find_in_track(const uint8_t *seq, int len, uint8_t glyph) {
+    for (int i = 0; i < len; i++) {
+        if (seq[i] == glyph) return i;
+    }
+    return 0;
+}
+
+int render_min_belt_steps(int belt_idx, uint8_t prev_g, uint8_t curr_g,
+                          bool uppercase, bool use_nian_sa, bool pad_zero) {
+    if (belt_idx == 3 || prev_g == curr_g) return 0;
+
+    uint8_t seq[13];
+    int len = get_belt_track(belt_idx, uppercase, use_nian_sa, pad_zero, seq);
+    int idx_prev = find_in_track(seq, len, prev_g);
+    int idx_curr = find_in_track(seq, len, curr_g);
+
+    int diff = (idx_curr - idx_prev + len) % len;
+    return (diff <= len / 2) ? diff : (diff - len);
+}
+
+static void blit_slanted_belt_glyph(uint8_t *fb_data, int stride,
+                                    const ResolvedTheme *rt,
+                                    int belt_cx, uint8_t glyph_id, int s_pos) {
+    if (glyph_id == GLYPH_NONE || glyph_id >= s_min_atlas.count || !s_min_atlas.data) return;
+
+    int cx = belt_cx + (s_pos * MIN_SIN_FP) / 1024;
+    int cy = MIN_BELT_CY + (s_pos * MIN_COS_FP) / 1024;
+
+    int dst_x = cx - MIN_GLYPH_W / 2;
+    int dst_y = cy - MIN_GLYPH_H / 2;
+
+    int y0 = dst_y < MIN_BELT_Y0 ? MIN_BELT_Y0 : dst_y;
+    int y1 = (dst_y + MIN_GLYPH_H) > MIN_BELT_Y1 ? MIN_BELT_Y1 : (dst_y + MIN_GLYPH_H);
+    int x0 = dst_x < 0 ? 0 : dst_x;
+    int x1 = (dst_x + MIN_GLYPH_W) > SCREEN_W ? SCREEN_W : (dst_x + MIN_GLYPH_W);
+
+    const uint8_t *gdata = s_min_atlas.data + (size_t)glyph_id * s_min_atlas.glyph_bytes;
+
+    for (int py = y0; py < y1; py++) {
+        int sy = py - dst_y;
+        const uint8_t *grow = gdata + sy * MIN_GLYPH_STRIDE;
+        uint8_t *fb_row = fb_data + py * stride;
+        int dy = py - MIN_BELT_CY;
+        bool in_aperture = (py >= MIN_AP_Y0 && py < MIN_AP_Y1);
+
+        for (int px = x0; px < x1; px++) {
+            int dx = px - belt_cx;
+            int d_perp = (dx * MIN_COS_FP - dy * MIN_SIN_FP) >> 10;
+            if (d_perp < -16 || d_perp > 16) continue;
+
+            int sx = px - dst_x;
+            uint8_t level = (grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03;
+            if (level == 0) continue;
+
+            if (in_aperture) {
+                fb_row[px] = rt->min_ink.aa[level];
+            } else if (level >= 2) {
+                fb_row[px] = rt->min_ink.dim;
+            }
+        }
+    }
+}
+
+static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
+                                     const ResolvedTheme *rt, int belt_idx,
+                                     int belt_cx, uint8_t prev_g, uint8_t curr_g,
+                                     bool uppercase, bool use_nian_sa,
+                                     bool pad_zero, int anim_p) {
+    int steps = render_min_belt_steps(belt_idx, prev_g, curr_g,
+                                      uppercase, use_nian_sa, pad_zero);
+    bool moving = (anim_p < 1000) && (steps != 0);
+    int offset_s = 0;
+    if (moving) {
+        int eased = ease_mechanical_detent(anim_p);
+        offset_s = (steps * MIN_S_PITCH * (1000 - eased)) / 1000;
+    }
+
+    for (int py = MIN_BELT_Y0; py < MIN_BELT_Y1; py++) {
+        int dy = py - MIN_BELT_CY;
+        int xc_est = belt_cx + (dy * MIN_SIN_FP) / MIN_COS_FP;
+        int x0 = xc_est - 24;
+        int x1 = xc_est + 24;
+        if (x0 < 0) x0 = 0;
+        if (x1 > SCREEN_W) x1 = SCREEN_W;
+
+        uint8_t *fb_row = fb_data + py * stride;
+        bool is_pointer_row = (py == MIN_AP_Y0 || py == MIN_AP_Y1);
+
+        for (int px = x0; px < x1; px++) {
+            int dx = px - belt_cx;
+            int d_perp = (dx * MIN_COS_FP - dy * MIN_SIN_FP) >> 10;
+            int abs_d = d_perp < 0 ? -d_perp : d_perp;
+
+            if (abs_d <= MIN_HALF_W) {
+                int s_pix = (dx * MIN_SIN_FP + dy * MIN_COS_FP) >> 10;
+                if ((abs_d == 17 || abs_d == 18) && (((s_pix - offset_s) & 7) < 2)) {
+                    fb_row[px] = rt->chassis_bg;
+                } else {
+                    fb_row[px] = washi_shade(rt, px, py, 0);
+                }
+            } else if (abs_d == MIN_EDGE_W) {
+                fb_row[px] = is_pointer_row ? rt->accent : rt->mech;
+            } else if (d_perp == MIN_EDGE_W + 1 || d_perp == MIN_EDGE_W + 2) {
+                fb_row[px] = GColorBlackARGB8;
+            }
+        }
+    }
+
+    uint8_t seq[13];
+    int len = get_belt_track(belt_idx, uppercase, use_nian_sa, pad_zero, seq);
+    int idx_curr = find_in_track(seq, len, curr_g);
+
+    if (belt_idx == 3) {
+        blit_slanted_belt_glyph(fb_data, stride, rt, belt_cx, MIN_FEN, 0);
+        int mark_s[4] = { -35, -19, 19, 35 };
+        for (int i = 0; i < 4; i++) {
+            int cx = belt_cx + (mark_s[i] * MIN_SIN_FP) / 1024;
+            int cy = MIN_BELT_CY + (mark_s[i] * MIN_COS_FP) / 1024;
+            int half_len = (i == 0 || i == 3) ? 7 : 4;
+            for (int k = -half_len; k <= half_len; k++) {
+                fb_put_pixel(fb_data, stride, cx + k, cy, rt->min_ink.dim);
+            }
+        }
+    } else {
+        int center_rel = -(offset_s / MIN_S_PITCH);
+        for (int rel = center_rel - 3; rel <= center_rel + 3; rel++) {
+            int s_pos = offset_s + rel * MIN_S_PITCH;
+            if (s_pos < -64 || s_pos > 64) continue;
+
+            int seq_idx = ((idx_curr + rel) % len + len) % len;
+            blit_slanted_belt_glyph(fb_data, stride, rt, belt_cx, seq[seq_idx], s_pos);
+
+            int sep_s = s_pos - (MIN_S_PITCH / 2);
+            int sx = belt_cx + (sep_s * MIN_SIN_FP) / 1024;
+            int sy = MIN_BELT_CY + (sep_s * MIN_COS_FP) / 1024;
+            if (sy >= MIN_BELT_Y0 && sy < MIN_BELT_Y1) {
+                for (int k = -4; k <= 4; k++) {
+                    fb_put_pixel(fb_data, stride, sx + k, sy, rt->min_ink.dim);
+                }
+            }
+        }
+    }
+
+    int top_xc = belt_cx + ((MIN_BELT_Y0 - MIN_BELT_CY) * MIN_SIN_FP) / MIN_COS_FP;
+    int bot_xc = belt_cx + ((MIN_BELT_Y1 - MIN_BELT_CY) * MIN_SIN_FP) / MIN_COS_FP;
+    draw_cylindrical_roller(fb_data, stride, rt, top_xc - MIN_EDGE_W, 79, MIN_EDGE_W * 2 + 1, 3);
+    draw_cylindrical_roller(fb_data, stride, rt, bot_xc - MIN_EDGE_W, 170, MIN_EDGE_W * 2 + 1, 3);
+
+    int ptr_ys[2] = { MIN_AP_Y0, MIN_AP_Y1 };
+    for (int i = 0; i < 2; i++) {
+        int py = ptr_ys[i];
+        int dy = py - MIN_BELT_CY;
+        int xc = belt_cx + (dy * MIN_SIN_FP) / MIN_COS_FP;
+        int lx = xc - MIN_EDGE_W - 2;
+        int rx = xc + MIN_EDGE_W + 1;
+        fb_fill_rect(fb_data, stride, lx, py - 1, 2, 3, rt->accent);
+        fb_put_pixel(fb_data, stride, lx + 2, py, rt->accent);
+        fb_fill_rect(fb_data, stride, rx + 1, py - 1, 2, 3, rt->accent);
+        fb_put_pixel(fb_data, stride, rx, py, rt->accent);
+    }
+}
+
+static void draw_minute_treads(uint8_t *fb_data, int stride,
+                               const WatchDisplayState *state,
+                               const ResolvedTheme *rt) {
+    static const int belt_cx[4] = { 31, 77, 123, 169 };
+
+    int pin_ys[2] = { MIN_AP_Y0, MIN_AP_Y1 };
+    for (int p = 0; p < 2; p++) {
+        int py = pin_ys[p];
+        int dy = py - MIN_BELT_CY;
+        int dx_shift = (dy * MIN_SIN_FP) / MIN_COS_FP;
+        for (int k = 0; k < 3; k++) {
+            int x_start = belt_cx[k] + dx_shift + MIN_EDGE_W + 2;
+            int x_end = belt_cx[k + 1] + dx_shift - MIN_EDGE_W - 2;
+            if (x_end > x_start) {
+                fb_fill_rect(fb_data, stride, x_start, py, x_end - x_start, 1, rt->mech);
+            }
+        }
+    }
+
+    for (int i = 0; i < 4; i++) {
+        draw_single_slanted_belt(fb_data, stride, rt, i, belt_cx[i],
+                                 state->prev_min_slots[i], state->min_slots[i],
+                                 state->min_uppercase, state->use_nian_sa,
+                                 state->min_pad_zero, state->min_anim_p[i]);
+    }
+}
+
+// ==================== Bottom Date Flip Blocks ====================
+
+static void draw_date_section(uint8_t *fb_data, int stride,
+                              const WatchDisplayState *state,
+                              const ResolvedTheme *rt) {
+    for (int i = 0; i < 7; i++) {
+        int tx = 6 + i * 27;
+        int ty = 182;
+        draw_cube_flip_tile(fb_data, stride, rt, &s_date_atlas, rt->date_ink,
+                            state->prev_date[i], state->date[i],
+                            tx, ty, 25, 36, 1, 5,
+                            state->date_anim_p, 200);
+    }
+}
+
+// ==================== Full Frame Render ====================
+
+void render_draw(GContext *ctx, const WatchDisplayState *state) {
+    if (!ctx || !state) return;
+
+    GBitmap *fb = graphics_capture_frame_buffer(ctx);
+    if (!fb) return;
+
+    uint8_t *fb_data = gbitmap_get_data(fb);
+    int stride = gbitmap_get_bytes_per_row(fb);
+
+    ResolvedTheme rt;
+    resolve_theme(&state->theme, &rt);
+
+    draw_mechanical_chassis(fb_data, stride, state, &rt);
+    draw_hour_section(fb_data, stride, state, &rt);
+    draw_weekday_tread(fb_data, stride, state, &rt);
+    draw_minute_treads(fb_data, stride, state, &rt);
+    draw_date_section(fb_data, stride, state, &rt);
+
+    graphics_release_frame_buffer(ctx, fb);
+}
