@@ -19,11 +19,10 @@ static int s_min_anim_dur[4] = { 360, 360, 360, 360 };
 static void fill_minute_slots(int minute, bool uppercase, bool use_nian_sa,
                               bool pad_zero, uint8_t out_slots[4]) {
     uint8_t tmp[4];
-    int len = format_minute_glyphs(minute, uppercase, use_nian_sa, tmp);
+    int len = format_minute_glyphs(minute, uppercase, use_nian_sa, pad_zero, tmp);
     int offset = 4 - len;
-    uint8_t fill = pad_zero ? (uppercase ? MIN_U0 : MIN_L0) : GLYPH_NONE;
     for (int i = 0; i < 4; i++) {
-        out_slots[i] = (i < offset) ? fill : tmp[i - offset];
+        out_slots[i] = (i < offset) ? GLYPH_NONE : tmp[i - offset];
     }
 }
 

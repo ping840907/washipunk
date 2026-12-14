@@ -90,7 +90,7 @@
       {
         "type": "toggle",
         "messageKey": "KEY_HOUR_PAD_ZERO",
-        "label": "小時補零（不留空白格）",
+        "label": "小時個位補零（如 零參點）",
         "defaultValue": false
       },
       {
@@ -102,7 +102,7 @@
       {
         "type": "toggle",
         "messageKey": "KEY_MINUTE_PAD_ZERO",
-        "label": "分鐘補零（空位顯示〇／零）",
+        "label": "分鐘個位補零（如 〇五分）",
         "defaultValue": false
       },
       {

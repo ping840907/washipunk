@@ -631,9 +631,8 @@ static int get_belt_track(int belt_idx, bool uppercase, bool use_nian_sa,
         seq[0] = MIN_FEN;
         return 1;
     }
-    uint8_t empty_slot = pad_zero ? min_digit_glyph(0, uppercase) : GLYPH_NONE;
     if (belt_idx == 0) {
-        seq[0] = empty_slot;
+        seq[0] = GLYPH_NONE;
         seq[1] = min_digit_glyph(2, uppercase);
         seq[2] = min_digit_glyph(3, uppercase);
         seq[3] = min_digit_glyph(4, uppercase);
@@ -641,13 +640,17 @@ static int get_belt_track(int belt_idx, bool uppercase, bool use_nian_sa,
         return 5;
     }
     if (belt_idx == 1) {
-        seq[0] = empty_slot;
-        seq[1] = min_digit_glyph(10, uppercase);
-        seq[2] = use_nian_sa ? MIN_NIAN : min_digit_glyph(2, uppercase);
-        seq[3] = use_nian_sa ? MIN_SA   : min_digit_glyph(3, uppercase);
-        seq[4] = min_digit_glyph(4, uppercase);
-        seq[5] = min_digit_glyph(5, uppercase);
-        return 6;
+        int pos = 0;
+        seq[pos++] = GLYPH_NONE;
+        if (pad_zero) {
+            seq[pos++] = min_digit_glyph(0, uppercase);
+        }
+        seq[pos++] = min_digit_glyph(10, uppercase);
+        seq[pos++] = use_nian_sa ? MIN_NIAN : min_digit_glyph(2, uppercase);
+        seq[pos++] = use_nian_sa ? MIN_SA   : min_digit_glyph(3, uppercase);
+        seq[pos++] = min_digit_glyph(4, uppercase);
+        seq[pos++] = min_digit_glyph(5, uppercase);
+        return pos;
     }
     for (int i = 0; i <= 10; i++) {
         seq[i] = min_digit_glyph(i, uppercase);

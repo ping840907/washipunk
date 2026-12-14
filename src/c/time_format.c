@@ -53,14 +53,8 @@ void format_hour_glyphs(int tm_hour, bool is_24h, bool uppercase,
     uint8_t unit = use_dian ? HOUR_DIAN : HOUR_SHI;
 
     if (h == 0) {
-        if (pad_zero) {
-            out[0] = hour_digit(0, uppercase);
-            out[1] = hour_digit(0, uppercase);
-            out[2] = unit;
-        } else {
-            out[0] = hour_digit(0, uppercase);
-            out[1] = unit;
-        }
+        out[0] = hour_digit(0, uppercase);
+        out[1] = unit;
     } else if (h <= 9) {
         if (pad_zero) {
             out[0] = hour_digit(0, uppercase);
@@ -71,14 +65,8 @@ void format_hour_glyphs(int tm_hour, bool is_24h, bool uppercase,
             out[1] = unit;
         }
     } else if (h == 10) {
-        if (pad_zero) {
-            out[0] = hour_digit(1, uppercase);
-            out[1] = ten;
-            out[2] = unit;
-        } else {
-            out[0] = ten;
-            out[1] = unit;
-        }
+        out[0] = ten;
+        out[1] = unit;
     } else if (h <= 19) {
         out[0] = ten;
         out[1] = hour_digit(h % 10, uppercase);
@@ -105,7 +93,8 @@ void format_weekday_glyphs(int tm_wday, uint8_t out[2]) {
     out[1] = wday_map[idx];
 }
 
-int format_minute_glyphs(int minute, bool uppercase, bool use_nian_sa, uint8_t out[4]) {
+int format_minute_glyphs(int minute, bool uppercase, bool use_nian_sa,
+                         bool pad_zero, uint8_t out[4]) {
     for (int i = 0; i < 4; i++) out[i] = GLYPH_NONE;
 
     int m = minute % 60;
@@ -114,10 +103,21 @@ int format_minute_glyphs(int minute, bool uppercase, bool use_nian_sa, uint8_t o
     uint8_t ten = min_digit(10, uppercase);
     int len = 0;
 
-    if (m <= 10) {
+    if (m == 0 || m == 10) {
         out[0] = min_digit(m, uppercase);
         out[1] = MIN_FEN;
         len = 2;
+    } else if (m <= 9) {
+        if (pad_zero) {
+            out[0] = min_digit(0, uppercase);
+            out[1] = min_digit(m, uppercase);
+            out[2] = MIN_FEN;
+            len = 3;
+        } else {
+            out[0] = min_digit(m, uppercase);
+            out[1] = MIN_FEN;
+            len = 2;
+        }
     } else if (m <= 19) {
         out[0] = ten;
         out[1] = min_digit(m % 10, uppercase);
