@@ -177,8 +177,8 @@ static void refresh_time(struct tm *t, bool animate) {
                                               next_st.min_uppercase, next_st.use_nian_sa,
                                               next_st.min_pad_zero);
             if (steps > 0) {
-                int dur = 360 + (steps - 1) * 110;
-                if (dur > 1400) dur = 1400;
+                int dur = 380 + (steps - 1) * 180;
+                if (dur > 2000) dur = 2000;
                 s_min_anim_dur[i] = dur;
                 next_st.prev_min_slots[i] = s_state.min_slots[i];
                 next_st.min_anim_p[i] = 0;

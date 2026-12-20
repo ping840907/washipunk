@@ -159,14 +159,27 @@ static int ease_out_cubic(int t) {
     return 1000 - inv3;
 }
 
+static int ease_in_out_quad(int t) {
+    if (t <= 0) return 0;
+    if (t >= 1000) return 1000;
+    if (t < 500) {
+        return (2 * t * t) / 1000;
+    } else {
+        int u = 1000 - t;
+        return 1000 - (2 * u * u) / 1000;
+    }
+}
+
 // Fixed-pixel mechanical detent overshoot for unidirectional rolling:
-// eases from +steps*pitch down to -3px, then settles cleanly back to 0px.
+// uses ease-in-out so intermediate characters visibly scroll through the
+// reading window without jumping past on the first frame, eases from
+// +steps*pitch down to -3px, then settles cleanly back to 0px.
 static int calc_unidir_offset(int steps, int pitch, int anim_p) {
     if (anim_p >= 1000 || steps <= 0) return 0;
     int total = steps * pitch;
     if (anim_p < 820) {
         int u = (anim_p * 1000) / 820;
-        return total - ((total + 3) * ease_out_cubic(u)) / 1000;
+        return total - ((total + 3) * ease_in_out_quad(u)) / 1000;
     } else {
         int u = ((anim_p - 820) * 1000) / 180;
         return -3 + (3 * ease_out_cubic(u)) / 1000;
