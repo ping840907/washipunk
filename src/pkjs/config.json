@@ -77,6 +77,12 @@
       },
       {
         "type": "toggle",
+        "messageKey": "KEY_USE_ROMAN",
+        "label": "使用羅馬數字變體（源流明體）",
+        "defaultValue": false
+      },
+      {
+        "type": "toggle",
         "messageKey": "KEY_HOUR_UPPERCASE",
         "label": "小時使用大寫（壹貳參）",
         "defaultValue": true
@@ -131,6 +137,12 @@
       {
         "type": "heading",
         "defaultValue": "機械動態"
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_MIN_SLOPE_REVERSE",
+        "label": "分鐘履帶改為右上→左下（／）",
+        "defaultValue": false
       },
       {
         "type": "toggle",

@@ -9,7 +9,7 @@
 #define HOUR_GLYPH_H 48
 #define HOUR_GLYPH_STRIDE 11
 #define HOUR_GLYPH_BYTES 528
-#define HOUR_GLYPH_COUNT 24
+#define HOUR_GLYPH_COUNT 36
 
 typedef enum {
     HOUR_U0 = 0,
@@ -36,6 +36,18 @@ typedef enum {
     HOUR_L8 = 21,
     HOUR_L9 = 22,
     HOUR_L10 = 23,
+    HOUR_R0 = 24,
+    HOUR_R1 = 25,
+    HOUR_R2 = 26,
+    HOUR_R3 = 27,
+    HOUR_R4 = 28,
+    HOUR_R5 = 29,
+    HOUR_R6 = 30,
+    HOUR_R7 = 31,
+    HOUR_R8 = 32,
+    HOUR_R9 = 33,
+    HOUR_R10 = 34,
+    HOUR_R20 = 35,
 } HourGlyphId;
 
 #define WEEK_GLYPH_W 22
@@ -59,7 +71,7 @@ typedef enum {
 #define MIN_GLYPH_H 32
 #define MIN_GLYPH_STRIDE 8
 #define MIN_GLYPH_BYTES 256
-#define MIN_GLYPH_COUNT 25
+#define MIN_GLYPH_COUNT 40
 
 typedef enum {
     MIN_L0 = 0,
@@ -87,13 +99,28 @@ typedef enum {
     MIN_U8 = 22,
     MIN_U9 = 23,
     MIN_U10 = 24,
+    MIN_R0 = 25,
+    MIN_R1 = 26,
+    MIN_R2 = 27,
+    MIN_R3 = 28,
+    MIN_R4 = 29,
+    MIN_R5 = 30,
+    MIN_R6 = 31,
+    MIN_R7 = 32,
+    MIN_R8 = 33,
+    MIN_R9 = 34,
+    MIN_R10 = 35,
+    MIN_R20 = 36,
+    MIN_R30 = 37,
+    MIN_R40 = 38,
+    MIN_R50 = 39,
 } MinGlyphId;
 
 #define DATE_GLYPH_W 22
 #define DATE_GLYPH_H 26
 #define DATE_GLYPH_STRIDE 6
 #define DATE_GLYPH_BYTES 156
-#define DATE_GLYPH_COUNT 26
+#define DATE_GLYPH_COUNT 38
 
 typedef enum {
     DATE_L0 = 0,
@@ -122,4 +149,16 @@ typedef enum {
     DATE_U10 = 23,
     DATE_YUE = 24,
     DATE_RI = 25,
+    DATE_R1 = 26,
+    DATE_R2 = 27,
+    DATE_R3 = 28,
+    DATE_R4 = 29,
+    DATE_R5 = 30,
+    DATE_R6 = 31,
+    DATE_R7 = 32,
+    DATE_R8 = 33,
+    DATE_R9 = 34,
+    DATE_R10 = 35,
+    DATE_R20 = 36,
+    DATE_R30 = 37,
 } DateGlyphId;

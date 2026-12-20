@@ -45,6 +45,8 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_MONTH_UPPERCASE, &s_settings->month_uppercase, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_DAY_UPPERCASE, &s_settings->day_uppercase, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_ANIMATION_ENABLED, &s_settings->animation_enabled, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_MIN_SLOPE_REVERSE, &s_settings->min_slope_reverse, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_USE_ROMAN, &s_settings->use_roman, &changed);
 
     handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_CHASSIS_BG, &s_settings->color_chassis_bg, &changed);
     handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_MECH, &s_settings->color_mech, &changed);
@@ -77,6 +79,8 @@ void settings_init(WatchSettings *settings, SettingsChangedCallback on_changed) 
     s_settings->month_uppercase = read_bool_or_default(MESSAGE_KEY_KEY_MONTH_UPPERCASE, true);
     s_settings->day_uppercase = read_bool_or_default(MESSAGE_KEY_KEY_DAY_UPPERCASE, false);
     s_settings->animation_enabled = read_bool_or_default(MESSAGE_KEY_KEY_ANIMATION_ENABLED, true);
+    s_settings->min_slope_reverse = read_bool_or_default(MESSAGE_KEY_KEY_MIN_SLOPE_REVERSE, false);
+    s_settings->use_roman = read_bool_or_default(MESSAGE_KEY_KEY_USE_ROMAN, false);
 
     s_settings->color_chassis_bg = read_color_or_default(MESSAGE_KEY_KEY_COLOR_CHASSIS_BG, 0x000000);
     s_settings->color_mech = read_color_or_default(MESSAGE_KEY_KEY_COLOR_MECH, 0x555555);
@@ -88,7 +92,7 @@ void settings_init(WatchSettings *settings, SettingsChangedCallback on_changed) 
 
     app_message_register_inbox_received(inbox_received_handler);
     app_message_register_inbox_dropped(inbox_dropped_handler);
-    app_message_open(320, 64);
+    app_message_open(384, 64);
 }
 
 void settings_deinit(void) {

@@ -14,12 +14,23 @@ FONT_B = FONT_DIR / "GenRyuMin2TW-B.otf"
 FONT_H = FONT_DIR / "GenRyuMin2TW-H.otf"
 
 # Each atlas specification:
-# (id_prefix, filename, chars, width, height, font_path, font_px, rotate_cw_deg, thresholds)
+# (id_prefix, filename, glyph_list, width, height, font_path, font_px, rotate_cw_deg, thresholds)
+HOUR_GLYPHS = list("零壹貳參肆伍陸柒捌玖拾時點〇一二三四五六七八九十") + [
+    "0", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XX",
+]
+WEEK_GLYPHS = list("週一二三四五六日")
+MIN_GLYPHS = list("〇一二三四五六七八九十廿卅分零壹貳參肆伍陸柒捌玖拾") + [
+    "0", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XX", "XXX", "XL", "L",
+]
+DATE_GLYPHS = list("〇一二三四五六七八九十廿卅零壹貳參肆伍陸柒捌玖拾月日") + [
+    "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XX", "XXX",
+]
+
 ATLAS_SPECS = [
     (
         "HOUR",
         "hour_atlas.bin",
-        "零壹貳參肆伍陸柒捌玖拾時點〇一二三四五六七八九十",
+        HOUR_GLYPHS,
         44,
         48,
         FONT_B,
@@ -30,7 +41,7 @@ ATLAS_SPECS = [
     (
         "WEEK",
         "week_atlas.bin",
-        "週一二三四五六日",
+        WEEK_GLYPHS,
         22,
         22,
         FONT_H,
@@ -41,7 +52,7 @@ ATLAS_SPECS = [
     (
         "MIN",
         "min_atlas.bin",
-        "〇一二三四五六七八九十廿卅分零壹貳參肆伍陸柒捌玖拾",
+        MIN_GLYPHS,
         30,
         32,
         FONT_B,
@@ -52,7 +63,7 @@ ATLAS_SPECS = [
     (
         "DATE",
         "date_atlas.bin",
-        "〇一二三四五六七八九十廿卅零壹貳參肆伍陸柒捌玖拾月日",
+        DATE_GLYPHS,
         22,
         26,
         FONT_H,
@@ -93,12 +104,27 @@ CHAR_NAMES = {
     "週": "ZHOU",
     "日": "RI",
     "月": "YUE",
+    "0": "R0",
+    "I": "R1",
+    "II": "R2",
+    "III": "R3",
+    "IV": "R4",
+    "V": "R5",
+    "VI": "R6",
+    "VII": "R7",
+    "VIII": "R8",
+    "IX": "R9",
+    "X": "R10",
+    "XX": "R20",
+    "XXX": "R30",
+    "XL": "R40",
+    "L": "R50",
 }
 
 
 def render_glyph(ch: str, w: int, h: int, font: ImageFont.FreeTypeFont, rotate_cw_deg: float, thresholds):
     # Render onto a generous canvas first, crop to ink bbox, center in target (w, h)
-    pad = max(w, h) * 2
+    pad = max(w, h) * 4
     canvas = Image.new("L", (pad, pad), 0)
     draw = ImageDraw.Draw(canvas)
     draw.text((pad // 2, pad // 2), ch, fill=255, font=font, anchor="mm")
@@ -108,16 +134,34 @@ def render_glyph(ch: str, w: int, h: int, font: ImageFont.FreeTypeFont, rotate_c
         cropped = Image.new("L", (w, h), 0)
     else:
         ink = canvas.crop(bbox)
-        # Scale down only if glyph ink slightly exceeds target box minus 2px margin
+        # Scale down if glyph ink exceeds target box minus 2px margin.
+        # For multi-letter Roman numerals, condense horizontally (up to 55%)
+        # so they stay tall and visually balanced next to single numerals.
         max_w = w - 2
         max_h = h - 2
         iw, ih = ink.size
         if iw > max_w or ih > max_h:
-            scale = min(max_w / iw, max_h / ih)
-            ink = ink.resize(
-                (max(1, int(round(iw * scale))), max(1, int(round(ih * scale)))),
-                Image.Resampling.LANCZOS,
-            )
+            if len(ch) >= 2 and ch.isascii():
+                new_h = min(ih, max_h)
+                new_w = min(iw, max_w)
+                # Prevent extreme squishing on wide glyphs like VIII
+                min_aspect_w = int(round(iw * (new_h / ih) * 0.50))
+                if new_w < min_aspect_w:
+                    scale = max_w / iw
+                    new_w = max_w
+                    new_h = max(1, int(round(ih * scale / 0.50)))
+                    if new_h > max_h:
+                        new_h = max_h
+                ink = ink.resize(
+                    (max(1, new_w), max(1, new_h)),
+                    Image.Resampling.LANCZOS,
+                )
+            else:
+                scale = min(max_w / iw, max_h / ih)
+                ink = ink.resize(
+                    (max(1, int(round(iw * scale))), max(1, int(round(ih * scale)))),
+                    Image.Resampling.LANCZOS,
+                )
         cropped = Image.new("L", (w, h), 0)
         ox = (w - ink.size[0]) // 2
         oy = (h - ink.size[1]) // 2

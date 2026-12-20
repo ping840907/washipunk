@@ -228,16 +228,17 @@ static void draw_washi_rect(uint8_t *fb_data, int stride, const ResolvedTheme *r
 
 // ==================== Mechanical Movement Primitives ====================
 
-static void draw_brushed_chassis_bg(uint8_t *fb_data, int stride, const ResolvedTheme *rt) {
+static void draw_brushed_chassis_bg(uint8_t *fb_data, int stride,
+                                    const ResolvedTheme *rt, bool reverse) {
     fb_fill_rect(fb_data, stride, 0, 0, SCREEN_W, SCREEN_H, rt->chassis_bg);
 
     // Subtle dark machined diagonal brushing (Côtes de Genève feel)
-    // Kept sparse so Washi paper parts retain maximum contrast on 64-color e-paper.
+    // Opposes the active belt slope direction for cross-hatched depth.
     uint8_t stripe = rt->mech;
     for (int py = 2; py < SCREEN_H - 2; py++) {
         uint8_t *row = fb_data + py * stride;
         for (int px = 2; px < SCREEN_W - 2; px++) {
-            int band = (px + py) & 7;
+            int band = reverse ? ((px - py) & 7) : ((px + py) & 7);
             if (band == 0 && ((px ^ py) & 1) == 0) {
                 row[px] = stripe;
             }
@@ -408,14 +409,15 @@ static void draw_skeleton_bridge(uint8_t *fb_data, int stride, const ResolvedThe
 static void draw_mechanical_chassis(uint8_t *fb_data, int stride,
                                     const WatchDisplayState *state,
                                     const ResolvedTheme *rt) {
-    draw_brushed_chassis_bg(fb_data, stride, rt);
+    bool rev = state->min_slope_reverse;
+    draw_brushed_chassis_bg(fb_data, stride, rt, rev);
 
     int32_t gear_rot = 0;
     for (int i = 0; i < 4; i++) {
         if (state->min_anim_p[i] < 1000) {
             int steps = render_min_belt_steps(i, state->prev_min_slots[i], state->min_slots[i],
                                               state->min_uppercase, state->use_nian_sa,
-                                              state->min_pad_zero);
+                                              state->min_pad_zero, state->use_roman);
             if (steps > 0) {
                 gear_rot += (state->min_anim_p[i] * 5460 * steps) / 1000;
             }
@@ -444,36 +446,45 @@ static void draw_mechanical_chassis(uint8_t *fb_data, int stride,
         fb_fill_rect(fb_data, stride, gx, 175, 1, 2, rt->mech_lo);
     }
 
-    // Left-bottom L-bracket & tension strut supporting Minute Belt 0
-    draw_skeleton_bridge(fb_data, stride, rt, 2, 156, 18, 4);
-    draw_skeleton_bridge(fb_data, stride, rt, 2, 118, 4, 58);
-
-    // Right-top L-bracket & escapement link supporting Weekday -> Belt 3
-    draw_skeleton_bridge(fb_data, stride, rt, 180, 96, 18, 4);
-    draw_skeleton_bridge(fb_data, stride, rt, 194, 78, 4, 56);
+    // Side L-brackets & tension struts mirrored to match active belt slope (\ or /)
+    if (!rev) {
+        draw_skeleton_bridge(fb_data, stride, rt, 2, 156, 18, 4);
+        draw_skeleton_bridge(fb_data, stride, rt, 2, 118, 4, 58);
+        draw_skeleton_bridge(fb_data, stride, rt, 180, 96, 18, 4);
+        draw_skeleton_bridge(fb_data, stride, rt, 194, 78, 4, 56);
+    } else {
+        draw_skeleton_bridge(fb_data, stride, rt, 2, 96, 18, 4);
+        draw_skeleton_bridge(fb_data, stride, rt, 2, 78, 4, 56);
+        draw_skeleton_bridge(fb_data, stride, rt, 180, 156, 18, 4);
+        draw_skeleton_bridge(fb_data, stride, rt, 194, 118, 4, 58);
+    }
 
     for (int y = 80; y < 174; y++) {
         int x_s1 = 44 + ((y - 80) * 20) / 94;
         int x_s2 = 136 - ((y - 80) * 18) / 94;
+        if (rev) {
+            x_s1 = SCREEN_W - 4 - x_s1;
+            x_s2 = SCREEN_W - 4 - x_s2;
+        }
         fb_fill_rect(fb_data, stride, x_s1, y, 4, 1, rt->mech);
         fb_fill_rect(fb_data, stride, x_s2, y, 4, 1, rt->mech);
     }
 
     // Exposed meshing gear train (2-layer beveled gears)
-    // Upper seam & right-top triangle
+    // Upper seam & outer triangle
     draw_gear(fb_data, stride, rt, 20, 76, 16, 12, 14, gear_rot, true);
     draw_gear(fb_data, stride, rt, 64, 74, 12, 9, 10, -gear_rot + 1800, false);
     draw_gear(fb_data, stride, rt, 112, 75, 11, 8, 10, gear_rot + 600, false);
     draw_gear(fb_data, stride, rt, 154, 72, 16, 12, 14, gear_rot + 900, true);
-    draw_gear(fb_data, stride, rt, 190, 114, 14, 10, 12, -gear_rot + 1100, true);
+    draw_gear(fb_data, stride, rt, rev ? 10 : 190, 114, 14, 10, 12, -gear_rot + 1100, true);
 
     // Mid-chassis peeking gears behind slanted belts
     draw_gear(fb_data, stride, rt, 54, 126, 15, 11, 12, -gear_rot, false);
     draw_gear(fb_data, stride, rt, 100, 126, 17, 13, 14, gear_rot + 1200, true);
     draw_gear(fb_data, stride, rt, 146, 126, 15, 11, 12, -gear_rot + 600, false);
 
-    // Lower-left triangle tension pulley & lower seam gears
-    draw_gear(fb_data, stride, rt, 8, 140, 12, 9, 10, gear_rot + 2400, false);
+    // Lower triangle tension pulley & lower seam gears
+    draw_gear(fb_data, stride, rt, rev ? 192 : 8, 140, 12, 9, 10, gear_rot + 2400, false);
     draw_gear(fb_data, stride, rt, 16, 175, 15, 11, 12, gear_rot + 400, true);
     draw_gear(fb_data, stride, rt, 72, 176, 10, 7, 10, -gear_rot + 900, false);
     draw_gear(fb_data, stride, rt, 130, 176, 10, 7, 10, gear_rot + 300, false);
@@ -488,8 +499,8 @@ static void draw_mechanical_chassis(uint8_t *fb_data, int stride,
     draw_bearing_bracket(fb_data, stride, rt, 198, 200, false);
 
     // Bridge & bracket anchor screws
-    draw_screw(fb_data, stride, rt, 6, 158);
-    draw_screw(fb_data, stride, rt, 193, 98);
+    draw_screw(fb_data, stride, rt, rev ? 193 : 6, 158);
+    draw_screw(fb_data, stride, rt, rev ? 6 : 193, 98);
     draw_screw(fb_data, stride, rt, 156, 76);
     draw_screw(fb_data, stride, rt, 156, 175);
 }
@@ -743,10 +754,35 @@ static uint8_t min_digit_glyph(int d, bool uppercase) {
 }
 
 static int get_belt_track(int belt_idx, bool uppercase, bool use_nian_sa,
-                          bool pad_zero, uint8_t seq[13]) {
+                          bool pad_zero, bool use_roman, uint8_t seq[16]) {
     if (belt_idx == 3) {
         seq[0] = MIN_FEN;
         return 1;
+    }
+    if (use_roman) {
+        if (belt_idx == 0) {
+            seq[0] = GLYPH_NONE;
+            return 1;
+        }
+        if (belt_idx == 1) {
+            int pos = 0;
+            seq[pos++] = GLYPH_NONE;
+            if (pad_zero) {
+                seq[pos++] = MIN_R0;
+            }
+            seq[pos++] = MIN_R10;
+            seq[pos++] = MIN_R20;
+            seq[pos++] = MIN_R30;
+            seq[pos++] = MIN_R40;
+            seq[pos++] = MIN_R50;
+            return pos;
+        }
+        seq[0]  = MIN_R0;  seq[1]  = MIN_R1;  seq[2]  = MIN_R2;
+        seq[3]  = MIN_R3;  seq[4]  = MIN_R4;  seq[5]  = MIN_R5;
+        seq[6]  = MIN_R6;  seq[7]  = MIN_R7;  seq[8]  = MIN_R8;
+        seq[9]  = MIN_R9;  seq[10] = MIN_R10; seq[11] = MIN_R20;
+        seq[12] = MIN_R30; seq[13] = MIN_R40; seq[14] = MIN_R50;
+        return 15;
     }
     if (belt_idx == 0) {
         seq[0] = GLYPH_NONE;
@@ -788,11 +824,12 @@ static int find_in_track(const uint8_t *seq, int len, uint8_t glyph) {
 }
 
 int render_min_belt_steps(int belt_idx, uint8_t prev_g, uint8_t curr_g,
-                          bool uppercase, bool use_nian_sa, bool pad_zero) {
+                          bool uppercase, bool use_nian_sa,
+                          bool pad_zero, bool use_roman) {
     if (belt_idx == 3 || prev_g == curr_g) return 0;
 
-    uint8_t seq[13];
-    int len = get_belt_track(belt_idx, uppercase, use_nian_sa, pad_zero, seq);
+    uint8_t seq[16];
+    int len = get_belt_track(belt_idx, uppercase, use_nian_sa, pad_zero, use_roman, seq);
     int idx_prev = find_in_track(seq, len, prev_g);
     int idx_curr = find_in_track(seq, len, curr_g);
 
@@ -800,11 +837,11 @@ int render_min_belt_steps(int belt_idx, uint8_t prev_g, uint8_t curr_g,
 }
 
 static void blit_slanted_belt_glyph(uint8_t *fb_data, int stride,
-                                    const ResolvedTheme *rt,
+                                    const ResolvedTheme *rt, int sin_fp,
                                     int belt_cx, uint8_t glyph_id, int s_pos) {
     if (glyph_id == GLYPH_NONE || glyph_id >= s_min_atlas.count || !s_min_atlas.data) return;
 
-    int cx = belt_cx + (s_pos * MIN_SIN_FP) / 1024;
+    int cx = belt_cx + (s_pos * sin_fp) / 1024;
     int cy = MIN_BELT_CY + (s_pos * MIN_COS_FP) / 1024;
 
     int dst_x = cx - MIN_GLYPH_W / 2;
@@ -826,7 +863,7 @@ static void blit_slanted_belt_glyph(uint8_t *fb_data, int stride,
 
         for (int px = x0; px < x1; px++) {
             int dx = px - belt_cx;
-            int d_perp = (dx * MIN_COS_FP - dy * MIN_SIN_FP) >> 10;
+            int d_perp = (dx * MIN_COS_FP - dy * sin_fp) >> 10;
             if (d_perp < -16 || d_perp > 16) continue;
 
             int sx = px - dst_x;
@@ -843,17 +880,18 @@ static void blit_slanted_belt_glyph(uint8_t *fb_data, int stride,
 }
 
 static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
-                                     const ResolvedTheme *rt, int belt_idx,
-                                     int belt_cx, uint8_t prev_g, uint8_t curr_g,
+                                     const ResolvedTheme *rt, int sin_fp,
+                                     int belt_idx, int belt_cx,
+                                     uint8_t prev_g, uint8_t curr_g,
                                      bool uppercase, bool use_nian_sa,
-                                     bool pad_zero, int anim_p) {
+                                     bool pad_zero, bool use_roman, int anim_p) {
     int steps = render_min_belt_steps(belt_idx, prev_g, curr_g,
-                                      uppercase, use_nian_sa, pad_zero);
+                                      uppercase, use_nian_sa, pad_zero, use_roman);
     int offset_s = calc_unidir_offset(steps, MIN_S_PITCH, anim_p);
 
     for (int py = MIN_BELT_Y0; py < MIN_BELT_Y1; py++) {
         int dy = py - MIN_BELT_CY;
-        int xc_est = belt_cx + (dy * MIN_SIN_FP) / MIN_COS_FP;
+        int xc_est = belt_cx + (dy * sin_fp) / MIN_COS_FP;
         int x0 = xc_est - 24;
         int x1 = xc_est + 24;
         if (x0 < 0) x0 = 0;
@@ -864,11 +902,11 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
 
         for (int px = x0; px < x1; px++) {
             int dx = px - belt_cx;
-            int d_perp = (dx * MIN_COS_FP - dy * MIN_SIN_FP) >> 10;
+            int d_perp = (dx * MIN_COS_FP - dy * sin_fp) >> 10;
             int abs_d = d_perp < 0 ? -d_perp : d_perp;
 
             if (abs_d <= MIN_HALF_W) {
-                int s_pix = (dx * MIN_SIN_FP + dy * MIN_COS_FP) >> 10;
+                int s_pix = (dx * sin_fp + dy * MIN_COS_FP) >> 10;
                 if ((abs_d == 17 || abs_d == 18) && (((s_pix - offset_s) & 7) < 2)) {
                     fb_row[px] = rt->chassis_bg;
                 } else {
@@ -882,15 +920,17 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
         }
     }
 
-    uint8_t seq[13];
-    int len = get_belt_track(belt_idx, uppercase, use_nian_sa, pad_zero, seq);
+    uint8_t seq[16];
+    int len = get_belt_track(belt_idx, uppercase, use_nian_sa, pad_zero, use_roman, seq);
     int idx_curr = find_in_track(seq, len, curr_g);
 
-    if (belt_idx == 3) {
-        blit_slanted_belt_glyph(fb_data, stride, rt, belt_cx, MIN_FEN, 0);
+    if (belt_idx == 3 || (use_roman && belt_idx == 0)) {
+        if (belt_idx == 3) {
+            blit_slanted_belt_glyph(fb_data, stride, rt, sin_fp, belt_cx, MIN_FEN, 0);
+        }
         int mark_s[4] = { -35, -19, 19, 35 };
         for (int i = 0; i < 4; i++) {
-            int cx = belt_cx + (mark_s[i] * MIN_SIN_FP) / 1024;
+            int cx = belt_cx + (mark_s[i] * sin_fp) / 1024;
             int cy = MIN_BELT_CY + (mark_s[i] * MIN_COS_FP) / 1024;
             int half_len = (i == 0 || i == 3) ? 7 : 4;
             for (int k = -half_len; k <= half_len; k++) {
@@ -904,10 +944,10 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
             if (s_pos < -64 || s_pos > 64) continue;
 
             int seq_idx = ((idx_curr + rel) % len + len) % len;
-            blit_slanted_belt_glyph(fb_data, stride, rt, belt_cx, seq[seq_idx], s_pos);
+            blit_slanted_belt_glyph(fb_data, stride, rt, sin_fp, belt_cx, seq[seq_idx], s_pos);
 
             int sep_s = s_pos - (MIN_S_PITCH / 2);
-            int sx = belt_cx + (sep_s * MIN_SIN_FP) / 1024;
+            int sx = belt_cx + (sep_s * sin_fp) / 1024;
             int sy = MIN_BELT_CY + (sep_s * MIN_COS_FP) / 1024;
             if (sy >= MIN_BELT_Y0 && sy < MIN_BELT_Y1) {
                 for (int k = -4; k <= 4; k++) {
@@ -917,8 +957,8 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
         }
     }
 
-    int top_xc = belt_cx + ((MIN_BELT_Y0 - MIN_BELT_CY) * MIN_SIN_FP) / MIN_COS_FP;
-    int bot_xc = belt_cx + ((MIN_BELT_Y1 - MIN_BELT_CY) * MIN_SIN_FP) / MIN_COS_FP;
+    int top_xc = belt_cx + ((MIN_BELT_Y0 - MIN_BELT_CY) * sin_fp) / MIN_COS_FP;
+    int bot_xc = belt_cx + ((MIN_BELT_Y1 - MIN_BELT_CY) * sin_fp) / MIN_COS_FP;
     draw_cylindrical_roller(fb_data, stride, rt, top_xc - MIN_EDGE_W, 79, MIN_EDGE_W * 2 + 1, 3);
     draw_cylindrical_roller(fb_data, stride, rt, bot_xc - MIN_EDGE_W, 170, MIN_EDGE_W * 2 + 1, 3);
 
@@ -926,7 +966,7 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
     for (int i = 0; i < 2; i++) {
         int py = ptr_ys[i];
         int dy = py - MIN_BELT_CY;
-        int xc = belt_cx + (dy * MIN_SIN_FP) / MIN_COS_FP;
+        int xc = belt_cx + (dy * sin_fp) / MIN_COS_FP;
         int lx = xc - MIN_EDGE_W - 2;
         int rx = xc + MIN_EDGE_W + 1;
         fb_fill_rect(fb_data, stride, lx, py - 1, 2, 3, rt->accent);
@@ -940,12 +980,13 @@ static void draw_minute_treads(uint8_t *fb_data, int stride,
                                const WatchDisplayState *state,
                                const ResolvedTheme *rt) {
     static const int belt_cx[4] = { 31, 77, 123, 169 };
+    int sin_fp = state->min_slope_reverse ? -MIN_SIN_FP : MIN_SIN_FP;
 
     int pin_ys[2] = { MIN_AP_Y0, MIN_AP_Y1 };
     for (int p = 0; p < 2; p++) {
         int py = pin_ys[p];
         int dy = py - MIN_BELT_CY;
-        int dx_shift = (dy * MIN_SIN_FP) / MIN_COS_FP;
+        int dx_shift = (dy * sin_fp) / MIN_COS_FP;
         for (int k = 0; k < 3; k++) {
             int x_start = belt_cx[k] + dx_shift + MIN_EDGE_W + 2;
             int x_end = belt_cx[k + 1] + dx_shift - MIN_EDGE_W - 2;
@@ -956,10 +997,11 @@ static void draw_minute_treads(uint8_t *fb_data, int stride,
     }
 
     for (int i = 0; i < 4; i++) {
-        draw_single_slanted_belt(fb_data, stride, rt, i, belt_cx[i],
+        draw_single_slanted_belt(fb_data, stride, rt, sin_fp, i, belt_cx[i],
                                  state->prev_min_slots[i], state->min_slots[i],
                                  state->min_uppercase, state->use_nian_sa,
-                                 state->min_pad_zero, state->min_anim_p[i]);
+                                 state->min_pad_zero, state->use_roman,
+                                 state->min_anim_p[i]);
     }
 }
 

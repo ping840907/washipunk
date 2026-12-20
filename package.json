@@ -42,7 +42,9 @@
       "KEY_COLOR_ACCENT": 12,
       "KEY_HOUR_USE_DIAN": 13,
       "KEY_HOUR_PAD_ZERO": 14,
-      "KEY_MINUTE_PAD_ZERO": 15
+      "KEY_MINUTE_PAD_ZERO": 15,
+      "KEY_MIN_SLOPE_REVERSE": 16,
+      "KEY_USE_ROMAN": 17
     },
     "resources": {
       "media": [

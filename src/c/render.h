@@ -33,6 +33,8 @@ typedef struct {
     bool min_uppercase;
     bool use_nian_sa;
     bool min_pad_zero;
+    bool min_slope_reverse;
+    bool use_roman;
 
     // Color theme (ARGB8 values)
     WatchTheme theme;
@@ -48,5 +50,6 @@ bool render_init(void);
 void render_deinit(void);
 int render_week_belt_steps(uint8_t prev_day_glyph, uint8_t curr_day_glyph);
 int render_min_belt_steps(int belt_idx, uint8_t prev_g, uint8_t curr_g,
-                          bool uppercase, bool use_nian_sa, bool pad_zero);
+                          bool uppercase, bool use_nian_sa,
+                          bool pad_zero, bool use_roman);
 void render_draw(GContext *ctx, const WatchDisplayState *state);

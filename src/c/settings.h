@@ -12,6 +12,8 @@ typedef struct {
     bool month_uppercase;
     bool day_uppercase;
     bool animation_enabled;
+    bool min_slope_reverse;
+    bool use_roman;
 
     GColor color_chassis_bg;
     GColor color_mech;
