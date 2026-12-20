@@ -228,6 +228,61 @@ static void draw_washi_rect(uint8_t *fb_data, int stride, const ResolvedTheme *r
 
 // ==================== Mechanical Movement Primitives ====================
 
+static void draw_brushed_chassis_bg(uint8_t *fb_data, int stride, const ResolvedTheme *rt) {
+    fb_fill_rect(fb_data, stride, 0, 0, SCREEN_W, SCREEN_H, rt->chassis_bg);
+
+    // Subtle dark machined diagonal brushing (Côtes de Genève feel)
+    // Kept sparse so Washi paper parts retain maximum contrast on 64-color e-paper.
+    uint8_t stripe = rt->mech;
+    for (int py = 2; py < SCREEN_H - 2; py++) {
+        uint8_t *row = fb_data + py * stride;
+        for (int px = 2; px < SCREEN_W - 2; px++) {
+            int band = (px + py) & 7;
+            if (band == 0 && ((px ^ py) & 1) == 0) {
+                row[px] = stripe;
+            }
+        }
+    }
+}
+
+static void draw_bearing_bracket(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
+                                 int x, int cy, bool open_right) {
+    // Compact U-shaped axle saddle anchoring horizontal drive shafts
+    int bx = open_right ? x : (x - 4);
+    fb_fill_rect(fb_data, stride, bx, cy - 5, 5, 11, rt->mech);
+    fb_fill_rect(fb_data, stride, bx, cy - 5, 5, 1, rt->mech_hi);
+    fb_fill_rect(fb_data, stride, bx, cy + 5, 5, 1, rt->mech_lo);
+    if (open_right) {
+        fb_fill_rect(fb_data, stride, bx, cy - 5, 1, 11, rt->mech_hi);
+        fb_fill_rect(fb_data, stride, bx + 2, cy - 2, 3, 5, rt->mech_lo);
+    } else {
+        fb_fill_rect(fb_data, stride, bx + 4, cy - 5, 1, 11, rt->mech_lo);
+        fb_fill_rect(fb_data, stride, bx, cy - 2, 3, 5, rt->mech_lo);
+    }
+    fb_put_pixel(fb_data, stride, bx + 2, cy - 3, rt->mech_hi);
+    fb_put_pixel(fb_data, stride, bx + 2, cy + 3, rt->mech_hi);
+}
+
+static void draw_case_bezel(uint8_t *fb_data, int stride, const ResolvedTheme *rt) {
+    // 1px outer chamfer framing the 200x228 watch movement
+    fb_fill_rect(fb_data, stride, 0, 0, SCREEN_W, 1, rt->mech_hi);
+    fb_fill_rect(fb_data, stride, 0, 0, 1, SCREEN_H, rt->mech_hi);
+    fb_fill_rect(fb_data, stride, 0, SCREEN_H - 1, SCREEN_W, 1, rt->mech_lo);
+    fb_fill_rect(fb_data, stride, SCREEN_W - 1, 0, 1, SCREEN_H, rt->mech_lo);
+
+    // Inner recessed lip
+    fb_fill_rect(fb_data, stride, 1, 1, SCREEN_W - 2, 1, rt->mech);
+    fb_fill_rect(fb_data, stride, 1, 1, 1, SCREEN_H - 2, rt->mech);
+    fb_fill_rect(fb_data, stride, 1, SCREEN_H - 2, SCREEN_W - 2, 1, rt->mech);
+    fb_fill_rect(fb_data, stride, SCREEN_W - 2, 1, 1, SCREEN_H - 2, rt->mech);
+
+    // 4 corner micro-rivets
+    fb_put_pixel(fb_data, stride, 2, 2, rt->mech_hi);
+    fb_put_pixel(fb_data, stride, SCREEN_W - 3, 2, rt->mech_hi);
+    fb_put_pixel(fb_data, stride, 2, SCREEN_H - 3, rt->mech_hi);
+    fb_put_pixel(fb_data, stride, SCREEN_W - 3, SCREEN_H - 3, rt->mech_hi);
+}
+
 static void draw_screw(uint8_t *fb_data, int stride, const ResolvedTheme *rt, int cx, int cy) {
     for (int dy = -2; dy <= 2; dy++) {
         for (int dx = -2; dx <= 2; dx++) {
@@ -251,10 +306,12 @@ static void draw_gear(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
                       int32_t angle_offset, bool ruby_hub) {
     int r_rim = r_inner - 3;
     int r_hub = (r_inner / 3) + 1;
+    int r_pinion = r_hub + 2;
     int r_outer2 = r_outer * r_outer;
     int r_inner2 = r_inner * r_inner;
     int r_rim2 = r_rim * r_rim;
     int r_hub2 = r_hub * r_hub;
+    int r_pinion2 = r_pinion * r_pinion;
 
     int y0 = cy - r_outer;
     int y1 = cy + r_outer;
@@ -278,23 +335,38 @@ static void draw_gear(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
                 continue;
             }
             if (d2 <= r_hub2) {
-                row[px] = (d2 <= r_hub2 - 3) ? rt->mech : rt->mech_hi;
+                row[px] = (dx + dy < 0 && d2 > r_hub2 - 4) ? rt->mech_hi :
+                          (d2 <= r_hub2 - 3) ? rt->mech : rt->mech_lo;
                 continue;
             }
 
             int32_t ang = (atan2_lookup((int16_t)dy, (int16_t)dx) + angle_offset) & 0xFFFF;
 
+            // Stepped inner pinion ring for 2-layer depth
+            if (d2 <= r_pinion2 && r_inner >= 11) {
+                uint32_t pin = (((uint32_t)ang * 8U) >> 15) & 1U;
+                row[px] = (pin == 0U) ? rt->mech_hi : rt->mech_lo;
+                continue;
+            }
+
             if (d2 <= r_rim2) {
                 uint32_t frac = ((uint32_t)ang * 5U) & 0xFFFFU;
                 if (frac < 14000U || frac > 51535U) {
-                    row[px] = rt->mech;
+                    row[px] = (dx + dy < 0) ? rt->mech_hi : rt->mech;
                 }
             } else if (d2 <= r_inner2) {
-                row[px] = rt->mech;
+                // Beveled rim ring (top-left lit, bottom-right shaded)
+                if (dx + dy < -2 && d2 >= (r_inner - 1) * (r_inner - 1)) {
+                    row[px] = rt->mech_hi;
+                } else if (dx + dy > 2 && d2 <= (r_rim + 1) * (r_rim + 1)) {
+                    row[px] = rt->mech_lo;
+                } else {
+                    row[px] = rt->mech;
+                }
             } else {
                 uint32_t tooth = (((uint32_t)ang * (uint32_t)num_teeth) >> 15) & 1U;
                 if (tooth == 0U) {
-                    row[px] = rt->mech;
+                    row[px] = (dx + dy < 0) ? rt->mech_hi : rt->mech;
                 }
             }
         }
@@ -336,7 +408,7 @@ static void draw_skeleton_bridge(uint8_t *fb_data, int stride, const ResolvedThe
 static void draw_mechanical_chassis(uint8_t *fb_data, int stride,
                                     const WatchDisplayState *state,
                                     const ResolvedTheme *rt) {
-    fb_fill_rect(fb_data, stride, 0, 0, SCREEN_W, SCREEN_H, rt->chassis_bg);
+    draw_brushed_chassis_bg(fb_data, stride, rt);
 
     int32_t gear_rot = 0;
     for (int i = 0; i < 4; i++) {
@@ -362,9 +434,23 @@ static void draw_mechanical_chassis(uint8_t *fb_data, int stride,
         gear_rot += (state->date_anim_p * 5460) / 1000;
     }
 
-    draw_skeleton_bridge(fb_data, stride, rt, 20, 74, 158, 5);
+    draw_skeleton_bridge(fb_data, stride, rt, 6, 74, 186, 5);
     draw_skeleton_bridge(fb_data, stride, rt, 2, 173, 196, 5);
     draw_skeleton_bridge(fb_data, stride, rt, 152, 8, 8, 170);
+
+    // Subtle bridge graduation marks along upper & lower crossbridges
+    for (int gx = 32; gx < 144; gx += 12) {
+        fb_fill_rect(fb_data, stride, gx, 76, 1, 2, rt->mech_lo);
+        fb_fill_rect(fb_data, stride, gx, 175, 1, 2, rt->mech_lo);
+    }
+
+    // Left-bottom L-bracket & tension strut supporting Minute Belt 0
+    draw_skeleton_bridge(fb_data, stride, rt, 2, 156, 18, 4);
+    draw_skeleton_bridge(fb_data, stride, rt, 2, 118, 4, 58);
+
+    // Right-top L-bracket & escapement link supporting Weekday -> Belt 3
+    draw_skeleton_bridge(fb_data, stride, rt, 180, 96, 18, 4);
+    draw_skeleton_bridge(fb_data, stride, rt, 194, 78, 4, 56);
 
     for (int y = 80; y < 174; y++) {
         int x_s1 = 44 + ((y - 80) * 20) / 94;
@@ -373,26 +459,39 @@ static void draw_mechanical_chassis(uint8_t *fb_data, int stride,
         fb_fill_rect(fb_data, stride, x_s2, y, 4, 1, rt->mech);
     }
 
-    draw_gear(fb_data, stride, rt, 18, 76, 15, 11, 14, gear_rot, true);
-    draw_gear(fb_data, stride, rt, 62, 74, 11, 8, 10, -gear_rot + 1800, false);
+    // Exposed meshing gear train (2-layer beveled gears)
+    // Upper seam & right-top triangle
+    draw_gear(fb_data, stride, rt, 20, 76, 16, 12, 14, gear_rot, true);
+    draw_gear(fb_data, stride, rt, 64, 74, 12, 9, 10, -gear_rot + 1800, false);
+    draw_gear(fb_data, stride, rt, 112, 75, 11, 8, 10, gear_rot + 600, false);
     draw_gear(fb_data, stride, rt, 154, 72, 16, 12, 14, gear_rot + 900, true);
+    draw_gear(fb_data, stride, rt, 190, 114, 14, 10, 12, -gear_rot + 1100, true);
 
+    // Mid-chassis peeking gears behind slanted belts
     draw_gear(fb_data, stride, rt, 54, 126, 15, 11, 12, -gear_rot, false);
     draw_gear(fb_data, stride, rt, 100, 126, 17, 13, 14, gear_rot + 1200, true);
     draw_gear(fb_data, stride, rt, 146, 126, 15, 11, 12, -gear_rot + 600, false);
 
-    draw_gear(fb_data, stride, rt, 16, 175, 14, 10, 12, gear_rot + 400, true);
-    draw_gear(fb_data, stride, rt, 184, 175, 13, 9, 12, -gear_rot, false);
+    // Lower-left triangle tension pulley & lower seam gears
+    draw_gear(fb_data, stride, rt, 8, 140, 12, 9, 10, gear_rot + 2400, false);
+    draw_gear(fb_data, stride, rt, 16, 175, 15, 11, 12, gear_rot + 400, true);
+    draw_gear(fb_data, stride, rt, 72, 176, 10, 7, 10, -gear_rot + 900, false);
+    draw_gear(fb_data, stride, rt, 130, 176, 10, 7, 10, gear_rot + 300, false);
+    draw_gear(fb_data, stride, rt, 184, 175, 14, 10, 12, -gear_rot, true);
 
+    // Exposed horizontal drive axles with U-shaped bearing brackets
     draw_drive_axle(fb_data, stride, rt, 1, 156, 39);
     draw_drive_axle(fb_data, stride, rt, 1, 199, 200);
+    draw_bearing_bracket(fb_data, stride, rt, 1, 39, true);
+    draw_bearing_bracket(fb_data, stride, rt, 157, 39, false);
+    draw_bearing_bracket(fb_data, stride, rt, 1, 200, true);
+    draw_bearing_bracket(fb_data, stride, rt, 198, 200, false);
 
-    draw_screw(fb_data, stride, rt, 4, 39);
-    draw_screw(fb_data, stride, rt, 154, 39);
+    // Bridge & bracket anchor screws
+    draw_screw(fb_data, stride, rt, 6, 158);
+    draw_screw(fb_data, stride, rt, 193, 98);
     draw_screw(fb_data, stride, rt, 156, 76);
     draw_screw(fb_data, stride, rt, 156, 175);
-    draw_screw(fb_data, stride, rt, 3, 200);
-    draw_screw(fb_data, stride, rt, 196, 200);
 }
 
 // ==================== 2-bit Glyph Blitter ====================
@@ -898,6 +997,7 @@ void render_draw(GContext *ctx, const WatchDisplayState *state) {
     draw_weekday_tread(fb_data, stride, state, &rt);
     draw_minute_treads(fb_data, stride, state, &rt);
     draw_date_section(fb_data, stride, state, &rt);
+    draw_case_bezel(fb_data, stride, &rt);
 
     graphics_release_frame_buffer(ctx, fb);
 }
