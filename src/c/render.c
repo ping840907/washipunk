@@ -159,15 +159,17 @@ static int ease_out_cubic(int t) {
     return 1000 - inv3;
 }
 
-static int ease_mechanical_detent(int t) {
-    if (t <= 0) return 0;
-    if (t >= 1000) return 1000;
-    if (t < 750) {
-        int u = (t * 1000) / 750;
-        return (ease_out_cubic(u) * 1045) / 1000;
+// Fixed-pixel mechanical detent overshoot for unidirectional rolling:
+// eases from +steps*pitch down to -3px, then settles cleanly back to 0px.
+static int calc_unidir_offset(int steps, int pitch, int anim_p) {
+    if (anim_p >= 1000 || steps <= 0) return 0;
+    int total = steps * pitch;
+    if (anim_p < 820) {
+        int u = (anim_p * 1000) / 820;
+        return total - ((total + 3) * ease_out_cubic(u)) / 1000;
     } else {
-        int u = ((t - 750) * 1000) / 250;
-        return 1045 - (45 * ease_out_cubic(u)) / 1000;
+        int u = ((anim_p - 820) * 1000) / 180;
+        return -3 + (3 * ease_out_cubic(u)) / 1000;
     }
 }
 
@@ -329,16 +331,19 @@ static void draw_mechanical_chassis(uint8_t *fb_data, int stride,
             int steps = render_min_belt_steps(i, state->prev_min_slots[i], state->min_slots[i],
                                               state->min_uppercase, state->use_nian_sa,
                                               state->min_pad_zero);
-            int abs_s = steps < 0 ? -steps : steps;
-            if (abs_s == 0) abs_s = 1;
-            gear_rot += (state->min_anim_p[i] * 5460 * abs_s) / 1000;
+            if (steps > 0) {
+                gear_rot += (state->min_anim_p[i] * 5460 * steps) / 1000;
+            }
         }
     }
     if (state->hour_anim_p < 1000) {
         gear_rot += (state->hour_anim_p * 8192) / 1000;
     }
     if (state->week_anim_p < 1000) {
-        gear_rot += (state->week_anim_p * 8192) / 1000;
+        int wsteps = render_week_belt_steps(state->prev_week[1], state->week[1]);
+        if (wsteps > 0) {
+            gear_rot += (state->week_anim_p * 5460 * wsteps) / 1000;
+        }
     }
     if (state->date_anim_p < 1000) {
         gear_rot += (state->date_anim_p * 5460) / 1000;
@@ -520,6 +525,24 @@ static void draw_hour_section(uint8_t *fb_data, int stride,
 
 // ==================== Top-Right Weekday Vertical Belt ====================
 
+static const uint8_t WEEK_TRACK[7] = {
+    WEEK_RI, WEEK_L1, WEEK_L2, WEEK_L3, WEEK_L4, WEEK_L5, WEEK_L6
+};
+
+static int find_in_week_track(uint8_t day_glyph) {
+    for (int i = 0; i < 7; i++) {
+        if (WEEK_TRACK[i] == day_glyph) return i;
+    }
+    return 0;
+}
+
+int render_week_belt_steps(uint8_t prev_day_glyph, uint8_t curr_day_glyph) {
+    if (prev_day_glyph == curr_day_glyph) return 0;
+    int idx_prev = find_in_week_track(prev_day_glyph);
+    int idx_curr = find_in_week_track(curr_day_glyph);
+    return (idx_curr - idx_prev + 7) % 7;
+}
+
 static void draw_weekday_tread(uint8_t *fb_data, int stride,
                                const WatchDisplayState *state,
                                const ResolvedTheme *rt) {
@@ -530,6 +553,7 @@ static void draw_weekday_tread(uint8_t *fb_data, int stride,
     const int win_y0 = 15;
     const int win_y1 = 63;
     const int glyph_x = 166;
+    const int week_pitch = 48;
 
     fb_fill_rect(fb_data, stride, belt_x0 + 2, belt_y0, belt_x1 - belt_x0, belt_y1 - belt_y0, GColorBlackARGB8);
 
@@ -537,64 +561,45 @@ static void draw_weekday_tread(uint8_t *fb_data, int stride,
     fb_fill_rect(fb_data, stride, belt_x0 - 1, belt_y0, 1, belt_y1 - belt_y0, rt->mech);
     fb_fill_rect(fb_data, stride, belt_x1, belt_y0, 1, belt_y1 - belt_y0, rt->mech);
 
-    int slide_y = 0;
-    if (state->week_anim_p < 1000) {
-        int eased = ease_mechanical_detent(state->week_anim_p);
-        slide_y = (48 * (1000 - eased)) / 1000;
-    }
+    int steps = render_week_belt_steps(state->prev_week[1], state->week[1]);
+    int offset_y = calc_unidir_offset(steps, week_pitch, state->week_anim_p);
 
-    for (int py = belt_y0 + ((slide_y % 7) + 7) % 7; py < belt_y1 - 1; py += 7) {
+    for (int py = belt_y0 + ((offset_y % 7) + 7) % 7; py < belt_y1 - 1; py += 7) {
         fb_fill_rect(fb_data, stride, belt_x0 + 1, py, 2, 2, rt->chassis_bg);
         fb_fill_rect(fb_data, stride, belt_x1 - 3, py, 2, 2, rt->chassis_bg);
     }
 
-    struct {
-        uint8_t glyph;
-        int center_y;
-    } items[5];
+    int idx_curr = find_in_week_track(state->week[1]);
+    int center_rel = -(offset_y / week_pitch);
 
-    int count = 0;
-    if (state->week_anim_p < 1000) {
-        items[count].glyph = state->prev_week[0];
-        items[count++].center_y = 27 + slide_y - 48;
-        items[count].glyph = state->prev_week[1];
-        items[count++].center_y = 51 + slide_y - 48;
-    } else {
-        uint8_t prev_c1 = (state->week[1] == WEEK_RI) ? WEEK_L6 :
-                          (state->week[1] == WEEK_L1) ? WEEK_RI : (uint8_t)(state->week[1] - 1);
-        items[count].glyph = prev_c1;
-        items[count++].center_y = 3;
-    }
+    for (int rel = center_rel - 2; rel <= center_rel + 2; rel++) {
+        int base_y = offset_y + rel * week_pitch;
+        int zhou_cy = 27 + base_y;
+        int day_cy = 51 + base_y;
+        int seq_idx = ((idx_curr + rel) % 7 + 7) % 7;
 
-    items[count].glyph = state->week[0];
-    items[count++].center_y = 27 + slide_y;
-    items[count].glyph = state->week[1];
-    items[count++].center_y = 51 + slide_y;
+        uint8_t glyphs[2] = { WEEK_ZHOU, WEEK_TRACK[seq_idx] };
+        int cys[2] = { zhou_cy, day_cy };
+        for (int g = 0; g < 2; g++) {
+            int gy = cys[g] - WEEK_GLYPH_H / 2;
+            if (gy + WEEK_GLYPH_H <= belt_y0 || gy >= belt_y1) continue;
+            blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
+                            glyph_x, gy, WEEK_GLYPH_H,
+                            belt_x0 + 3, belt_y0, belt_x1 - 3, win_y0,
+                            &rt->date_ink[0], true);
+            blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
+                            glyph_x, gy, WEEK_GLYPH_H,
+                            belt_x0 + 3, win_y0, belt_x1 - 3, win_y1,
+                            &rt->date_ink[0], false);
+            blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
+                            glyph_x, gy, WEEK_GLYPH_H,
+                            belt_x0 + 3, win_y1, belt_x1 - 3, belt_y1,
+                            &rt->date_ink[0], true);
+        }
 
-    items[count].glyph = state->next_week[0];
-    items[count++].center_y = 75 + slide_y;
-
-    for (int i = 0; i < count; i++) {
-        int gy = items[i].center_y - WEEK_GLYPH_H / 2;
-        blit_glyph_2bit(fb_data, stride, &s_week_atlas, items[i].glyph,
-                        glyph_x, gy, WEEK_GLYPH_H,
-                        belt_x0 + 3, belt_y0, belt_x1 - 3, win_y0,
-                        &rt->date_ink[0], true);
-        blit_glyph_2bit(fb_data, stride, &s_week_atlas, items[i].glyph,
-                        glyph_x, gy, WEEK_GLYPH_H,
-                        belt_x0 + 3, win_y0, belt_x1 - 3, win_y1,
-                        &rt->date_ink[0], false);
-        blit_glyph_2bit(fb_data, stride, &s_week_atlas, items[i].glyph,
-                        glyph_x, gy, WEEK_GLYPH_H,
-                        belt_x0 + 3, win_y1, belt_x1 - 3, belt_y1,
-                        &rt->date_ink[0], true);
-    }
-
-    int sep_ys[2] = { 14 + slide_y, 63 + slide_y };
-    for (int i = 0; i < 2; i++) {
-        int sy = sep_ys[i];
-        if (sy >= belt_y0 && sy < belt_y1) {
-            fb_fill_rect(fb_data, stride, 173, sy, 8, 1, rt->date_ink[0].dim);
+        int sep_y = 15 + base_y;
+        if (sep_y >= belt_y0 && sep_y < belt_y1) {
+            fb_fill_rect(fb_data, stride, 173, sep_y, 8, 1, rt->date_ink[0].dim);
         }
     }
 
@@ -679,8 +684,7 @@ int render_min_belt_steps(int belt_idx, uint8_t prev_g, uint8_t curr_g,
     int idx_prev = find_in_track(seq, len, prev_g);
     int idx_curr = find_in_track(seq, len, curr_g);
 
-    int diff = (idx_curr - idx_prev + len) % len;
-    return (diff <= len / 2) ? diff : (diff - len);
+    return (idx_curr - idx_prev + len) % len;
 }
 
 static void blit_slanted_belt_glyph(uint8_t *fb_data, int stride,
@@ -733,12 +737,7 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
                                      bool pad_zero, int anim_p) {
     int steps = render_min_belt_steps(belt_idx, prev_g, curr_g,
                                       uppercase, use_nian_sa, pad_zero);
-    bool moving = (anim_p < 1000) && (steps != 0);
-    int offset_s = 0;
-    if (moving) {
-        int eased = ease_mechanical_detent(anim_p);
-        offset_s = (steps * MIN_S_PITCH * (1000 - eased)) / 1000;
-    }
+    int offset_s = calc_unidir_offset(steps, MIN_S_PITCH, anim_p);
 
     for (int py = MIN_BELT_Y0; py < MIN_BELT_Y1; py++) {
         int dy = py - MIN_BELT_CY;

@@ -15,6 +15,7 @@ static WatchDisplayState s_state;
 static AppTimer *s_anim_timer;
 static bool s_initialized = false;
 static int s_min_anim_dur[4] = { 360, 360, 360, 360 };
+static int s_week_anim_dur = 380;
 
 static void fill_minute_slots(int minute, bool uppercase, bool use_nian_sa,
                               bool pad_zero, uint8_t out_slots[4]) {
@@ -84,7 +85,12 @@ static void anim_timer_cb(void *context) {
 
     int step = (ANIM_STEP_MS * 1000) / ANIM_DURATION_MS;
     if (s_state.hour_anim_p < 1000) s_state.hour_anim_p += step;
-    if (s_state.week_anim_p < 1000) s_state.week_anim_p += step;
+    if (s_state.week_anim_p < 1000) {
+        int wdur = s_week_anim_dur > 0 ? s_week_anim_dur : 380;
+        int wstep = (ANIM_STEP_MS * 1000) / wdur;
+        if (wstep < 1) wstep = 1;
+        s_state.week_anim_p += wstep;
+    }
     if (s_state.date_anim_p < 1000) s_state.date_anim_p += step;
 
     for (int i = 0; i < 4; i++) {
@@ -143,7 +149,6 @@ static void refresh_time(struct tm *t, bool animate) {
     compute_target_state(t, &next_st);
 
     bool hour_changed = (memcmp(s_state.hour, next_st.hour, sizeof(s_state.hour)) != 0);
-    bool week_changed = (memcmp(s_state.week, next_st.week, sizeof(s_state.week)) != 0);
     bool date_changed = (memcmp(s_state.date, next_st.date, sizeof(s_state.date)) != 0);
 
     if (animate && s_settings.animation_enabled) {
@@ -151,9 +156,16 @@ static void refresh_time(struct tm *t, bool animate) {
             memcpy(next_st.prev_hour, s_state.hour, sizeof(s_state.hour));
             next_st.hour_anim_p = 0;
         }
-        if (week_changed) {
+        int wsteps = render_week_belt_steps(s_state.week[1], next_st.week[1]);
+        if (wsteps > 0) {
+            int wdur = 380 + (wsteps - 1) * 140;
+            if (wdur > 1100) wdur = 1100;
+            s_week_anim_dur = wdur;
             memcpy(next_st.prev_week, s_state.week, sizeof(s_state.week));
             next_st.week_anim_p = 0;
+        } else {
+            memcpy(next_st.prev_week, next_st.week, sizeof(next_st.week));
+            next_st.week_anim_p = 1000;
         }
         if (date_changed) {
             memcpy(next_st.prev_date, s_state.date, sizeof(s_state.date));
@@ -164,10 +176,9 @@ static void refresh_time(struct tm *t, bool animate) {
             int steps = render_min_belt_steps(i, s_state.min_slots[i], next_st.min_slots[i],
                                               next_st.min_uppercase, next_st.use_nian_sa,
                                               next_st.min_pad_zero);
-            if (steps != 0) {
-                int abs_s = steps < 0 ? -steps : steps;
-                int dur = 360 + (abs_s - 1) * 140;
-                if (dur > 900) dur = 900;
+            if (steps > 0) {
+                int dur = 360 + (steps - 1) * 110;
+                if (dur > 1400) dur = 1400;
                 s_min_anim_dur[i] = dur;
                 next_st.prev_min_slots[i] = s_state.min_slots[i];
                 next_st.min_anim_p[i] = 0;
