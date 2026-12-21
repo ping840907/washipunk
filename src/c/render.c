@@ -1277,39 +1277,19 @@ static void draw_minute_treads(uint8_t *fb_data, int stride,
                                  state->min_anim_p[i]);
     }
 
-    // 2. Interlocking roller bearings & linkage pivots in top & bottom sawtooth recesses
-    for (int i = 0; i < 4; i++) {
-        int half_l = (i == 3) ? MIN_PLAQUE_HALF_L : MIN_HALF_L;
-        int pad_s = (i == 3) ? 4 : 5;
+    // 2. Linkage end-pivot bosses on the 3 left tracks' rollers
+    for (int i = 0; i < 3; i++) {
+        int ps_top = -(MIN_HALF_L + 2);
+        int pd_top = 19 * dir;
+        int ptx = belt_cx[i] + (ps_top * sin_fp + pd_top * MIN_COS_FP) / 1024;
+        int pty = MIN_BELT_CY + (ps_top * MIN_COS_FP - pd_top * sin_fp) / 1024;
+        draw_screw(fb_data, stride, rt, ptx, pty);
 
-        // Top sawtooth recess bearing
-        int ts = -(half_l + pad_s);
-        int td = -10 * dir;
-        int tx = belt_cx[i] + (ts * sin_fp + td * MIN_COS_FP) / 1024;
-        int ty = MIN_BELT_CY + (ts * MIN_COS_FP - td * sin_fp) / 1024;
-        draw_roller_bearing(fb_data, stride, rt, tx, ty);
-
-        // Bottom sawtooth recess bearing
-        int bs = (half_l + pad_s);
-        int bd = 10 * dir;
-        int bx = belt_cx[i] + (bs * sin_fp + bd * MIN_COS_FP) / 1024;
-        int by = MIN_BELT_CY + (bs * MIN_COS_FP - bd * sin_fp) / 1024;
-        draw_roller_bearing(fb_data, stride, rt, bx, by);
-
-        // Linkage end-pivot bosses on the 3 left tracks' rollers
-        if (i < 3) {
-            int ps_top = -(MIN_HALF_L + 2);
-            int pd_top = 19 * dir;
-            int ptx = belt_cx[i] + (ps_top * sin_fp + pd_top * MIN_COS_FP) / 1024;
-            int pty = MIN_BELT_CY + (ps_top * MIN_COS_FP - pd_top * sin_fp) / 1024;
-            draw_screw(fb_data, stride, rt, ptx, pty);
-
-            int ps_bot = (MIN_HALF_L + 2);
-            int pd_bot = -19 * dir;
-            int pbx = belt_cx[i] + (ps_bot * sin_fp + pd_bot * MIN_COS_FP) / 1024;
-            int pby = MIN_BELT_CY + (ps_bot * MIN_COS_FP - pd_bot * sin_fp) / 1024;
-            draw_screw(fb_data, stride, rt, pbx, pby);
-        }
+        int ps_bot = (MIN_HALF_L + 2);
+        int pd_bot = -19 * dir;
+        int pbx = belt_cx[i] + (ps_bot * sin_fp + pd_bot * MIN_COS_FP) / 1024;
+        int pby = MIN_BELT_CY + (ps_bot * MIN_COS_FP - pd_bot * sin_fp) / 1024;
+        draw_screw(fb_data, stride, rt, pbx, pby);
     }
 
     // 3. Horizontal reading-row guide rails (underneath raised "分" plaque)
@@ -1318,7 +1298,20 @@ static void draw_minute_treads(uint8_t *fb_data, int stride,
     // 4. Raised slanted industrial metal plaque for "分"
     draw_slanted_plaque(fb_data, stride, rt, sin_fp, belt_cx[3]);
 
-    // 5. Anchored left/right pointer brackets with red "▶" and "◀" (always clearly visible)
+    // 5. Centered interlocking roller bearings at head and tail of all 4 tracks
+    for (int i = 0; i < 4; i++) {
+        int ts = -(MIN_HALF_L + 6);
+        int tx = belt_cx[i] + (ts * sin_fp) / 1024;
+        int ty = MIN_BELT_CY + (ts * MIN_COS_FP) / 1024;
+        draw_roller_bearing(fb_data, stride, rt, tx, ty);
+
+        int bs = (MIN_HALF_L + 6);
+        int bx = belt_cx[i] + (bs * sin_fp) / 1024;
+        int by = MIN_BELT_CY + (bs * MIN_COS_FP) / 1024;
+        draw_roller_bearing(fb_data, stride, rt, bx, by);
+    }
+
+    // 6. Anchored left/right pointer brackets with red "▶" and "◀" (always clearly visible)
     draw_pointer_brackets(fb_data, stride, rt);
 }
 
