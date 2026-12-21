@@ -22,7 +22,7 @@
         "type": "color",
         "messageKey": "KEY_COLOR_MECH",
         "defaultValue": "555555",
-        "label": "機械結構色（齒輪／夾板／滾軸）",
+        "label": "機械結構色（齒輪／夾板／滾軸／分銘牌）",
         "sunlight": true,
         "allowGray": true
       },

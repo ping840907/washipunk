@@ -40,6 +40,7 @@ typedef struct {
     uint8_t chassis_bg;
     uint8_t mech;
     uint8_t mech_hi;
+    uint8_t mech_mid;
     uint8_t mech_lo;
     uint8_t paper[3]; // 0=bright front, 1=mid tilt, 2=steep tilt
     uint8_t paper_speckle;
@@ -129,6 +130,7 @@ static void resolve_theme(const WatchTheme *src, ResolvedTheme *rt) {
     rt->chassis_bg = src->chassis_bg;
     rt->mech = src->mech;
     rt->mech_hi = color_lerp(src->mech, GColorWhiteARGB8, 1, 2);
+    rt->mech_mid = color_lerp(src->mech, GColorBlackARGB8, 1, 3);
     rt->mech_lo = color_lerp(src->mech, GColorBlackARGB8, 2, 3);
 
     rt->paper[0] = src->paper;
@@ -151,9 +153,9 @@ static void resolve_theme(const WatchTheme *src, ResolvedTheme *rt) {
         build_ink_ramp(&rt->date_ink[t], rt->paper[t], src->date_text);
     }
     build_ink_ramp(&rt->min_ink, rt->paper[0], src->minute_text);
-    build_ink_ramp(&rt->plaque_ink[0], rt->mech_hi, src->minute_text);
-    build_ink_ramp(&rt->plaque_ink[1], rt->mech,    src->minute_text);
-    build_ink_ramp(&rt->plaque_ink[2], rt->mech_lo, src->minute_text);
+    build_ink_ramp(&rt->plaque_ink[0], rt->mech,     src->minute_text);
+    build_ink_ramp(&rt->plaque_ink[1], rt->mech_mid, src->minute_text);
+    build_ink_ramp(&rt->plaque_ink[2], rt->mech_lo,  src->minute_text);
 }
 
 // ==================== Easing Helpers ====================
@@ -1041,30 +1043,30 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
                 // Thick raised 3D bevel (2px highlight top-left, 2px shadow bottom-right)
                 else if (s_pix <= -MIN_PLAQUE_HALF_L + 2 || d_perp <= -MIN_PLAQUE_HALF_W + 2) {
                     if (s_pix >= MIN_PLAQUE_HALF_L - 2 || d_perp >= MIN_PLAQUE_HALF_W - 2) {
-                        fb_row[px] = rt->mech;
+                        fb_row[px] = rt->mech_mid;
                     } else if (s_pix == -MIN_PLAQUE_HALF_L + 1 || d_perp == -MIN_PLAQUE_HALF_W + 1) {
-                        fb_row[px] = GColorWhiteARGB8;
-                    } else {
                         fb_row[px] = rt->mech_hi;
+                    } else {
+                        fb_row[px] = rt->mech;
                     }
                 } else if (s_pix >= MIN_PLAQUE_HALF_L - 2 || d_perp >= MIN_PLAQUE_HALF_W - 2) {
                     fb_row[px] = (s_pix == MIN_PLAQUE_HALF_L - 1 || d_perp == MIN_PLAQUE_HALF_W - 1)
-                        ? rt->mech_lo : rt->mech;
+                        ? rt->mech_lo : rt->mech_mid;
                 }
                 // Inner recessed bezel groove
                 else if (abs_s == MIN_PLAQUE_HALF_L - 3 || abs_d == MIN_PLAQUE_HALF_W - 3) {
                     fb_row[px] = (s_pix == -(MIN_PLAQUE_HALF_L - 3) || d_perp == -(MIN_PLAQUE_HALF_W - 3))
-                        ? rt->mech_lo : GColorWhiteARGB8;
+                        ? rt->mech_lo : rt->mech_hi;
                 }
-                // Brushed metallic nameplate surface
+                // Brushed metallic nameplate surface (follows KEY_COLOR_MECH)
                 else {
                     uint32_t h = (uint32_t)(px * 73 + py * 139 + (px ^ py) * 19);
                     if ((h & 31) == 0) {
-                        fb_row[px] = rt->mech;
+                        fb_row[px] = rt->mech_lo;
                     } else if ((h & 63) == 1) {
-                        fb_row[px] = GColorWhiteARGB8;
-                    } else {
                         fb_row[px] = rt->mech_hi;
+                    } else {
+                        fb_row[px] = rt->mech;
                     }
                 }
             }
@@ -1135,8 +1137,8 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
 
     int tier = (cur_half_w * 3 > MIN_PLAQUE_HALF_W * 2) ? 0
              : (cur_half_w * 3 > MIN_PLAQUE_HALF_W ? 1 : 2);
-    uint8_t face_base = (tier == 0) ? rt->mech_hi : ((tier == 1) ? rt->mech : rt->mech_lo);
-    uint8_t face_hi   = (tier == 0) ? GColorWhiteARGB8 : ((tier == 1) ? rt->mech_hi : rt->mech);
+    uint8_t face_base = (tier == 0) ? rt->mech : ((tier == 1) ? rt->mech_mid : rt->mech_lo);
+    uint8_t face_hi   = (tier == 0) ? rt->mech_hi : ((tier == 1) ? rt->mech : rt->mech_mid);
     uint8_t face_lo   = (tier == 2) ? GColorBlackARGB8 : rt->mech_lo;
 
     const uint8_t *gdata = NULL;
@@ -1217,7 +1219,7 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
             } else {
                 uint32_t h = (uint32_t)(px * 73 + py * 139 + (px ^ py) * 19);
                 if (tier == 0 && (h & 31) == 0) {
-                    fb_row[px] = rt->mech;
+                    fb_row[px] = rt->mech_lo;
                 } else {
                     fb_row[px] = face_base;
                 }
