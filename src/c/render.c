@@ -40,12 +40,15 @@ typedef struct {
     uint8_t chassis_bg;
     uint8_t mech;
     uint8_t mech_hi;
-    uint8_t mech_mid;
     uint8_t mech_lo;
     uint8_t paper[3]; // 0=bright front, 1=mid tilt, 2=steep tilt
     uint8_t paper_speckle;
     uint8_t paper_edge_hi;
     uint8_t paper_edge_lo;
+    uint8_t plaque_hi;
+    uint8_t plaque_base;
+    uint8_t plaque_mid;
+    uint8_t plaque_lo;
     uint8_t accent;
     uint8_t accent_dim;
     InkRamp hour_ink[3]; // per tilt tier
@@ -130,7 +133,6 @@ static void resolve_theme(const WatchTheme *src, ResolvedTheme *rt) {
     rt->chassis_bg = src->chassis_bg;
     rt->mech = src->mech;
     rt->mech_hi = color_lerp(src->mech, GColorWhiteARGB8, 1, 2);
-    rt->mech_mid = color_lerp(src->mech, GColorBlackARGB8, 1, 3);
     rt->mech_lo = color_lerp(src->mech, GColorBlackARGB8, 2, 3);
 
     rt->paper[0] = src->paper;
@@ -145,6 +147,19 @@ static void resolve_theme(const WatchTheme *src, ResolvedTheme *rt) {
     rt->paper_edge_hi = color_lerp(src->paper, src->mech, 1, 3);
     rt->paper_edge_lo = color_lerp(src->paper, GColorBlackARGB8, 2, 3);
 
+    // Metallic plaque derived from paper color, one tier darker for brushed-metal depth
+    if (luma >= 3) {
+        rt->plaque_hi = rt->paper[0];
+        rt->plaque_base = rt->paper[1];
+        rt->plaque_mid = color_lerp(rt->paper[1], GColorBlackARGB8, 1, 3);
+        rt->plaque_lo = rt->paper[2];
+    } else {
+        rt->plaque_hi = color_lerp(src->paper, GColorWhiteARGB8, 1, 2);
+        rt->plaque_base = color_lerp(src->paper, GColorWhiteARGB8, 1, 4);
+        rt->plaque_mid = src->paper;
+        rt->plaque_lo = GColorBlackARGB8;
+    }
+
     rt->accent = src->accent;
     rt->accent_dim = color_lerp(src->accent, GColorBlackARGB8, 1, 3);
 
@@ -153,9 +168,9 @@ static void resolve_theme(const WatchTheme *src, ResolvedTheme *rt) {
         build_ink_ramp(&rt->date_ink[t], rt->paper[t], src->date_text);
     }
     build_ink_ramp(&rt->min_ink, rt->paper[0], src->minute_text);
-    build_ink_ramp(&rt->plaque_ink[0], rt->mech,     src->minute_text);
-    build_ink_ramp(&rt->plaque_ink[1], rt->mech_mid, src->minute_text);
-    build_ink_ramp(&rt->plaque_ink[2], rt->mech_lo,  src->minute_text);
+    build_ink_ramp(&rt->plaque_ink[0], rt->plaque_base, src->minute_text);
+    build_ink_ramp(&rt->plaque_ink[1], rt->plaque_mid,  src->minute_text);
+    build_ink_ramp(&rt->plaque_ink[2], rt->plaque_lo,   src->minute_text);
 }
 
 // ==================== Easing Helpers ====================
@@ -1043,30 +1058,30 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
                 // Thick raised 3D bevel (2px highlight top-left, 2px shadow bottom-right)
                 else if (s_pix <= -MIN_PLAQUE_HALF_L + 2 || d_perp <= -MIN_PLAQUE_HALF_W + 2) {
                     if (s_pix >= MIN_PLAQUE_HALF_L - 2 || d_perp >= MIN_PLAQUE_HALF_W - 2) {
-                        fb_row[px] = rt->mech_mid;
+                        fb_row[px] = rt->plaque_mid;
                     } else if (s_pix == -MIN_PLAQUE_HALF_L + 1 || d_perp == -MIN_PLAQUE_HALF_W + 1) {
-                        fb_row[px] = rt->mech_hi;
+                        fb_row[px] = rt->plaque_hi;
                     } else {
-                        fb_row[px] = rt->mech;
+                        fb_row[px] = rt->plaque_base;
                     }
                 } else if (s_pix >= MIN_PLAQUE_HALF_L - 2 || d_perp >= MIN_PLAQUE_HALF_W - 2) {
                     fb_row[px] = (s_pix == MIN_PLAQUE_HALF_L - 1 || d_perp == MIN_PLAQUE_HALF_W - 1)
-                        ? rt->mech_lo : rt->mech_mid;
+                        ? rt->plaque_lo : rt->plaque_mid;
                 }
-                // Inner recessed bezel groove
+                // Inner recessed bezel groove (machined metallic catch-light)
                 else if (abs_s == MIN_PLAQUE_HALF_L - 3 || abs_d == MIN_PLAQUE_HALF_W - 3) {
                     fb_row[px] = (s_pix == -(MIN_PLAQUE_HALF_L - 3) || d_perp == -(MIN_PLAQUE_HALF_W - 3))
-                        ? rt->mech_lo : rt->mech_hi;
+                        ? rt->plaque_lo : rt->plaque_hi;
                 }
-                // Brushed metallic nameplate surface (follows KEY_COLOR_MECH)
+                // Subtle darker brushed-metal nameplate surface derived from paper color
                 else {
                     uint32_t h = (uint32_t)(px * 73 + py * 139 + (px ^ py) * 19);
-                    if ((h & 31) == 0) {
-                        fb_row[px] = rt->mech_lo;
-                    } else if ((h & 63) == 1) {
-                        fb_row[px] = rt->mech_hi;
+                    if ((h & 63) == 0) {
+                        fb_row[px] = rt->plaque_lo;
+                    } else if ((s_pix & 7) == 0 && (d_perp & 3) == 0) {
+                        fb_row[px] = rt->plaque_mid;
                     } else {
-                        fb_row[px] = rt->mech;
+                        fb_row[px] = rt->plaque_base;
                     }
                 }
             }
@@ -1137,9 +1152,9 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
 
     int tier = (cur_half_w * 3 > MIN_PLAQUE_HALF_W * 2) ? 0
              : (cur_half_w * 3 > MIN_PLAQUE_HALF_W ? 1 : 2);
-    uint8_t face_base = (tier == 0) ? rt->mech : ((tier == 1) ? rt->mech_mid : rt->mech_lo);
-    uint8_t face_hi   = (tier == 0) ? rt->mech_hi : ((tier == 1) ? rt->mech : rt->mech_mid);
-    uint8_t face_lo   = (tier == 2) ? GColorBlackARGB8 : rt->mech_lo;
+    uint8_t face_base = (tier == 0) ? rt->plaque_base : ((tier == 1) ? rt->plaque_mid : rt->plaque_lo);
+    uint8_t face_hi   = (tier == 0) ? rt->plaque_hi   : ((tier == 1) ? rt->plaque_base : rt->plaque_mid);
+    uint8_t face_lo   = (tier == 2) ? GColorBlackARGB8 : rt->plaque_lo;
 
     const uint8_t *gdata = NULL;
     if (cur_half_w >= 3 && s_min_atlas.data &&
@@ -1192,7 +1207,7 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
                     (persp_sign < 0 && d_perp == (cur_half_w + edge_thick))) {
                     fb_row[px] = GColorBlackARGB8;
                 } else {
-                    fb_row[px] = (tier == 0) ? rt->mech : rt->mech_lo;
+                    fb_row[px] = (tier == 0) ? rt->plaque_mid : rt->plaque_lo;
                 }
                 continue;
             }
@@ -1218,8 +1233,8 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
                 fb_row[px] = face_lo;
             } else {
                 uint32_t h = (uint32_t)(px * 73 + py * 139 + (px ^ py) * 19);
-                if (tier == 0 && (h & 31) == 0) {
-                    fb_row[px] = rt->mech_lo;
+                if (tier == 0 && (h & 63) == 0) {
+                    fb_row[px] = rt->plaque_lo;
                 } else {
                     fb_row[px] = face_base;
                 }
