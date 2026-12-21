@@ -11,8 +11,9 @@
 #define MIN_SIN_FP 213
 #define MIN_COS_FP 1002
 #define MIN_BELT_CY 126
-#define MIN_BELT_Y0 82
-#define MIN_BELT_Y1 170
+#define MIN_HALF_L 42
+#define MIN_ROLLER_THICK 3
+#define MIN_SCAN_HALF_Y 50
 #define MIN_AP_Y0 106
 #define MIN_AP_Y1 146
 #define MIN_HALF_W 19
@@ -836,6 +837,58 @@ int render_min_belt_steps(int belt_idx, uint8_t prev_g, uint8_t curr_g,
     return (idx_curr - idx_prev + len) % len;
 }
 
+static inline int belt_s_coord(int dx, int dy, int sin_fp) {
+    return (dx * sin_fp + dy * MIN_COS_FP + 512) >> 10;
+}
+
+static inline int belt_d_coord(int dx, int dy, int sin_fp) {
+    return (dx * MIN_COS_FP - dy * sin_fp + 512) >> 10;
+}
+
+static void draw_slanted_roller(uint8_t *fb_data, int stride,
+                                const ResolvedTheme *rt, int sin_fp,
+                                int belt_cx, int s_start) {
+    int s_mid = s_start + (MIN_ROLLER_THICK / 2);
+    int rcx = belt_cx + (s_mid * sin_fp) / 1024;
+    int rcy = MIN_BELT_CY + (s_mid * MIN_COS_FP) / 1024;
+
+    int y0 = rcy - 8;
+    int y1 = rcy + 8;
+    int x0 = rcx - 25;
+    int x1 = rcx + 25;
+    if (y0 < 0) y0 = 0;
+    if (y1 >= SCREEN_H) y1 = SCREEN_H - 1;
+    if (x0 < 0) x0 = 0;
+    if (x1 >= SCREEN_W) x1 = SCREEN_W - 1;
+
+    for (int py = y0; py <= y1; py++) {
+        int dy = py - MIN_BELT_CY;
+        uint8_t *fb_row = fb_data + py * stride;
+        for (int px = x0; px <= x1; px++) {
+            int dx = px - belt_cx;
+            int rs = belt_s_coord(dx, dy, sin_fp) - s_start;
+            if (rs < 0 || rs >= MIN_ROLLER_THICK) continue;
+
+            int d_perp = belt_d_coord(dx, dy, sin_fp);
+            int abs_d = d_perp < 0 ? -d_perp : d_perp;
+
+            if (abs_d <= MIN_EDGE_W) {
+                if (abs_d == MIN_EDGE_W - 1 || abs_d == MIN_EDGE_W - 2) {
+                    fb_row[px] = rt->mech;
+                } else if (rs == 0) {
+                    fb_row[px] = rt->mech_hi;
+                } else if (rs == MIN_ROLLER_THICK - 1) {
+                    fb_row[px] = rt->mech_lo;
+                } else {
+                    fb_row[px] = rt->mech;
+                }
+            } else if (rs == 1 && (abs_d == MIN_EDGE_W + 1 || abs_d == MIN_EDGE_W + 2)) {
+                fb_row[px] = rt->mech_hi;
+            }
+        }
+    }
+}
+
 static void blit_slanted_belt_glyph(uint8_t *fb_data, int stride,
                                     const ResolvedTheme *rt, int sin_fp,
                                     int belt_cx, uint8_t glyph_id, int s_pos) {
@@ -847,8 +900,8 @@ static void blit_slanted_belt_glyph(uint8_t *fb_data, int stride,
     int dst_x = cx - MIN_GLYPH_W / 2;
     int dst_y = cy - MIN_GLYPH_H / 2;
 
-    int y0 = dst_y < MIN_BELT_Y0 ? MIN_BELT_Y0 : dst_y;
-    int y1 = (dst_y + MIN_GLYPH_H) > MIN_BELT_Y1 ? MIN_BELT_Y1 : (dst_y + MIN_GLYPH_H);
+    int y0 = dst_y < 0 ? 0 : dst_y;
+    int y1 = (dst_y + MIN_GLYPH_H) > SCREEN_H ? SCREEN_H : (dst_y + MIN_GLYPH_H);
     int x0 = dst_x < 0 ? 0 : dst_x;
     int x1 = (dst_x + MIN_GLYPH_W) > SCREEN_W ? SCREEN_W : (dst_x + MIN_GLYPH_W);
 
@@ -863,8 +916,11 @@ static void blit_slanted_belt_glyph(uint8_t *fb_data, int stride,
 
         for (int px = x0; px < x1; px++) {
             int dx = px - belt_cx;
-            int d_perp = (dx * MIN_COS_FP - dy * sin_fp) >> 10;
+            int d_perp = belt_d_coord(dx, dy, sin_fp);
             if (d_perp < -16 || d_perp > 16) continue;
+
+            int s_pix = belt_s_coord(dx, dy, sin_fp);
+            if (s_pix < -MIN_HALF_L || s_pix > MIN_HALF_L) continue;
 
             int sx = px - dst_x;
             uint8_t level = (grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03;
@@ -889,11 +945,16 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
                                       uppercase, use_nian_sa, pad_zero, use_roman);
     int offset_s = calc_unidir_offset(steps, MIN_S_PITCH, anim_p);
 
-    for (int py = MIN_BELT_Y0; py < MIN_BELT_Y1; py++) {
+    int scan_y0 = MIN_BELT_CY - MIN_SCAN_HALF_Y;
+    int scan_y1 = MIN_BELT_CY + MIN_SCAN_HALF_Y;
+    if (scan_y0 < 0) scan_y0 = 0;
+    if (scan_y1 > SCREEN_H) scan_y1 = SCREEN_H;
+
+    for (int py = scan_y0; py < scan_y1; py++) {
         int dy = py - MIN_BELT_CY;
         int xc_est = belt_cx + (dy * sin_fp) / MIN_COS_FP;
-        int x0 = xc_est - 24;
-        int x1 = xc_est + 24;
+        int x0 = xc_est - 25;
+        int x1 = xc_est + 25;
         if (x0 < 0) x0 = 0;
         if (x1 > SCREEN_W) x1 = SCREEN_W;
 
@@ -902,11 +963,13 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
 
         for (int px = x0; px < x1; px++) {
             int dx = px - belt_cx;
-            int d_perp = (dx * MIN_COS_FP - dy * sin_fp) >> 10;
+            int s_pix = belt_s_coord(dx, dy, sin_fp);
+            if (s_pix < -MIN_HALF_L || s_pix > MIN_HALF_L) continue;
+
+            int d_perp = belt_d_coord(dx, dy, sin_fp);
             int abs_d = d_perp < 0 ? -d_perp : d_perp;
 
             if (abs_d <= MIN_HALF_W) {
-                int s_pix = (dx * sin_fp + dy * MIN_COS_FP) >> 10;
                 if ((abs_d == 17 || abs_d == 18) && (((s_pix - offset_s) & 7) < 2)) {
                     fb_row[px] = rt->chassis_bg;
                 } else {
@@ -934,7 +997,11 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
             int cy = MIN_BELT_CY + (mark_s[i] * MIN_COS_FP) / 1024;
             int half_len = (i == 0 || i == 3) ? 7 : 4;
             for (int k = -half_len; k <= half_len; k++) {
-                fb_put_pixel(fb_data, stride, cx + k, cy, rt->min_ink.dim);
+                int px = cx + k;
+                int s_pix = belt_s_coord(px - belt_cx, cy - MIN_BELT_CY, sin_fp);
+                if (s_pix >= -MIN_HALF_L && s_pix <= MIN_HALF_L) {
+                    fb_put_pixel(fb_data, stride, px, cy, rt->min_ink.dim);
+                }
             }
         }
     } else {
@@ -949,18 +1016,18 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
             int sep_s = s_pos - (MIN_S_PITCH / 2);
             int sx = belt_cx + (sep_s * sin_fp) / 1024;
             int sy = MIN_BELT_CY + (sep_s * MIN_COS_FP) / 1024;
-            if (sy >= MIN_BELT_Y0 && sy < MIN_BELT_Y1) {
-                for (int k = -4; k <= 4; k++) {
-                    fb_put_pixel(fb_data, stride, sx + k, sy, rt->min_ink.dim);
+            for (int k = -4; k <= 4; k++) {
+                int px = sx + k;
+                int s_pix = belt_s_coord(px - belt_cx, sy - MIN_BELT_CY, sin_fp);
+                if (s_pix >= -MIN_HALF_L && s_pix <= MIN_HALF_L) {
+                    fb_put_pixel(fb_data, stride, px, sy, rt->min_ink.dim);
                 }
             }
         }
     }
 
-    int top_xc = belt_cx + ((MIN_BELT_Y0 - MIN_BELT_CY) * sin_fp) / MIN_COS_FP;
-    int bot_xc = belt_cx + ((MIN_BELT_Y1 - MIN_BELT_CY) * sin_fp) / MIN_COS_FP;
-    draw_cylindrical_roller(fb_data, stride, rt, top_xc - MIN_EDGE_W, 79, MIN_EDGE_W * 2 + 1, 3);
-    draw_cylindrical_roller(fb_data, stride, rt, bot_xc - MIN_EDGE_W, 170, MIN_EDGE_W * 2 + 1, 3);
+    draw_slanted_roller(fb_data, stride, rt, sin_fp, belt_cx, -(MIN_HALF_L + MIN_ROLLER_THICK));
+    draw_slanted_roller(fb_data, stride, rt, sin_fp, belt_cx, MIN_HALF_L + 1);
 
     int ptr_ys[2] = { MIN_AP_Y0, MIN_AP_Y1 };
     for (int i = 0; i < 2; i++) {
