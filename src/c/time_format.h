@@ -3,9 +3,9 @@
 #include <stdint.h>
 
 void format_hour_glyphs(int tm_hour, bool is_24h, bool uppercase,
-                        bool use_dian, bool pad_zero, bool use_roman, uint8_t out[3]);
+                        bool use_dian, bool pad_zero, bool use_arabic, uint8_t out[3]);
 void format_weekday_glyphs(int tm_wday, uint8_t out[2]);
 int format_minute_glyphs(int minute, bool uppercase, bool use_nian_sa,
-                         bool pad_zero, bool use_roman, uint8_t out[4]);
+                         bool pad_zero, bool use_arabic, bool min_zheng_ban, uint8_t out[4]);
 int format_date_glyphs(int month, int day, bool month_upper, bool day_upper,
-                       bool use_roman, uint8_t out[7]);
+                       bool use_arabic, uint8_t out[7]);

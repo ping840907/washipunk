@@ -13,7 +13,8 @@ typedef struct {
     bool day_uppercase;
     bool animation_enabled;
     bool min_slope_reverse;
-    bool use_roman;
+    bool use_arabic;
+    bool min_zheng_ban;
 
     GColor color_chassis_bg;
     GColor color_mech;

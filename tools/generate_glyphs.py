@@ -15,16 +15,10 @@ FONT_H = FONT_DIR / "GenRyuMin2TW-H.otf"
 
 # Each atlas specification:
 # (id_prefix, filename, glyph_list, width, height, font_path, font_px, rotate_cw_deg, thresholds)
-HOUR_GLYPHS = list("零壹貳參肆伍陸柒捌玖拾時點〇一二三四五六七八九十") + [
-    "0", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XX",
-]
+HOUR_GLYPHS = list("零壹貳參肆伍陸柒捌玖拾時點〇一二三四五六七八九十") + list("0123456789")
 WEEK_GLYPHS = list("週一二三四五六日")
-MIN_GLYPHS = list("〇一二三四五六七八九十廿卅分零壹貳參肆伍陸柒捌玖拾") + [
-    "0", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XX", "XXX", "XL", "L",
-]
-DATE_GLYPHS = list("〇一二三四五六七八九十廿卅零壹貳參肆伍陸柒捌玖拾月日") + [
-    "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XX", "XXX",
-]
+MIN_GLYPHS = list("〇一二三四五六七八九十廿卅分整半零壹貳參肆伍陸柒捌玖拾") + list("0123456789")
+DATE_GLYPHS = list("〇一二三四五六七八九十廿卅零壹貳參肆伍陸柒捌玖拾月日") + list("0123456789")
 
 ATLAS_SPECS = [
     (
@@ -101,24 +95,21 @@ CHAR_NAMES = {
     "時": "SHI",
     "點": "DIAN",
     "分": "FEN",
+    "整": "ZHENG",
+    "半": "BAN",
     "週": "ZHOU",
     "日": "RI",
     "月": "YUE",
-    "0": "R0",
-    "I": "R1",
-    "II": "R2",
-    "III": "R3",
-    "IV": "R4",
-    "V": "R5",
-    "VI": "R6",
-    "VII": "R7",
-    "VIII": "R8",
-    "IX": "R9",
-    "X": "R10",
-    "XX": "R20",
-    "XXX": "R30",
-    "XL": "R40",
-    "L": "R50",
+    "0": "A0",
+    "1": "A1",
+    "2": "A2",
+    "3": "A3",
+    "4": "A4",
+    "5": "A5",
+    "6": "A6",
+    "7": "A7",
+    "8": "A8",
+    "9": "A9",
 }
 
 

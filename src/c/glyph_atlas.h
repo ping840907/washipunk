@@ -9,7 +9,7 @@
 #define HOUR_GLYPH_H 48
 #define HOUR_GLYPH_STRIDE 11
 #define HOUR_GLYPH_BYTES 528
-#define HOUR_GLYPH_COUNT 36
+#define HOUR_GLYPH_COUNT 34
 
 typedef enum {
     HOUR_U0 = 0,
@@ -36,18 +36,16 @@ typedef enum {
     HOUR_L8 = 21,
     HOUR_L9 = 22,
     HOUR_L10 = 23,
-    HOUR_R0 = 24,
-    HOUR_R1 = 25,
-    HOUR_R2 = 26,
-    HOUR_R3 = 27,
-    HOUR_R4 = 28,
-    HOUR_R5 = 29,
-    HOUR_R6 = 30,
-    HOUR_R7 = 31,
-    HOUR_R8 = 32,
-    HOUR_R9 = 33,
-    HOUR_R10 = 34,
-    HOUR_R20 = 35,
+    HOUR_A0 = 24,
+    HOUR_A1 = 25,
+    HOUR_A2 = 26,
+    HOUR_A3 = 27,
+    HOUR_A4 = 28,
+    HOUR_A5 = 29,
+    HOUR_A6 = 30,
+    HOUR_A7 = 31,
+    HOUR_A8 = 32,
+    HOUR_A9 = 33,
 } HourGlyphId;
 
 #define WEEK_GLYPH_W 22
@@ -71,7 +69,7 @@ typedef enum {
 #define MIN_GLYPH_H 32
 #define MIN_GLYPH_STRIDE 8
 #define MIN_GLYPH_BYTES 256
-#define MIN_GLYPH_COUNT 40
+#define MIN_GLYPH_COUNT 37
 
 typedef enum {
     MIN_L0 = 0,
@@ -88,39 +86,36 @@ typedef enum {
     MIN_NIAN = 11,
     MIN_SA = 12,
     MIN_FEN = 13,
-    MIN_U0 = 14,
-    MIN_U1 = 15,
-    MIN_U2 = 16,
-    MIN_U3 = 17,
-    MIN_U4 = 18,
-    MIN_U5 = 19,
-    MIN_U6 = 20,
-    MIN_U7 = 21,
-    MIN_U8 = 22,
-    MIN_U9 = 23,
-    MIN_U10 = 24,
-    MIN_R0 = 25,
-    MIN_R1 = 26,
-    MIN_R2 = 27,
-    MIN_R3 = 28,
-    MIN_R4 = 29,
-    MIN_R5 = 30,
-    MIN_R6 = 31,
-    MIN_R7 = 32,
-    MIN_R8 = 33,
-    MIN_R9 = 34,
-    MIN_R10 = 35,
-    MIN_R20 = 36,
-    MIN_R30 = 37,
-    MIN_R40 = 38,
-    MIN_R50 = 39,
+    MIN_ZHENG = 14,
+    MIN_BAN = 15,
+    MIN_U0 = 16,
+    MIN_U1 = 17,
+    MIN_U2 = 18,
+    MIN_U3 = 19,
+    MIN_U4 = 20,
+    MIN_U5 = 21,
+    MIN_U6 = 22,
+    MIN_U7 = 23,
+    MIN_U8 = 24,
+    MIN_U9 = 25,
+    MIN_U10 = 26,
+    MIN_A0 = 27,
+    MIN_A1 = 28,
+    MIN_A2 = 29,
+    MIN_A3 = 30,
+    MIN_A4 = 31,
+    MIN_A5 = 32,
+    MIN_A6 = 33,
+    MIN_A7 = 34,
+    MIN_A8 = 35,
+    MIN_A9 = 36,
 } MinGlyphId;
 
 #define DATE_GLYPH_W 22
 #define DATE_GLYPH_H 26
 #define DATE_GLYPH_STRIDE 6
 #define DATE_GLYPH_BYTES 156
-#define DATE_GLYPH_COUNT 38
+#define DATE_GLYPH_COUNT 36
 
 typedef enum {
     DATE_L0 = 0,
@@ -149,16 +144,14 @@ typedef enum {
     DATE_U10 = 23,
     DATE_YUE = 24,
     DATE_RI = 25,
-    DATE_R1 = 26,
-    DATE_R2 = 27,
-    DATE_R3 = 28,
-    DATE_R4 = 29,
-    DATE_R5 = 30,
-    DATE_R6 = 31,
-    DATE_R7 = 32,
-    DATE_R8 = 33,
-    DATE_R9 = 34,
-    DATE_R10 = 35,
-    DATE_R20 = 36,
-    DATE_R30 = 37,
+    DATE_A0 = 26,
+    DATE_A1 = 27,
+    DATE_A2 = 28,
+    DATE_A3 = 29,
+    DATE_A4 = 30,
+    DATE_A5 = 31,
+    DATE_A6 = 32,
+    DATE_A7 = 33,
+    DATE_A8 = 34,
+    DATE_A9 = 35,
 } DateGlyphId;

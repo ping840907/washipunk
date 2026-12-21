@@ -13,10 +13,10 @@ static uint8_t hour_digit(int d, bool uppercase) {
     return uppercase ? upper[d] : lower[d];
 }
 
-static uint8_t hour_roman(int d) {
-    static const uint8_t map[11] = {
-        HOUR_R0, HOUR_R1, HOUR_R2, HOUR_R3, HOUR_R4,
-        HOUR_R5, HOUR_R6, HOUR_R7, HOUR_R8, HOUR_R9, HOUR_R10
+static uint8_t hour_arabic(int d) {
+    static const uint8_t map[10] = {
+        HOUR_A0, HOUR_A1, HOUR_A2, HOUR_A3, HOUR_A4,
+        HOUR_A5, HOUR_A6, HOUR_A7, HOUR_A8, HOUR_A9
     };
     return map[d];
 }
@@ -33,19 +33,12 @@ static uint8_t min_digit(int d, bool uppercase) {
     return uppercase ? upper[d] : lower[d];
 }
 
-static uint8_t min_roman_ones(int d) {
+static uint8_t min_arabic(int d) {
     static const uint8_t map[10] = {
-        MIN_R0, MIN_R1, MIN_R2, MIN_R3, MIN_R4,
-        MIN_R5, MIN_R6, MIN_R7, MIN_R8, MIN_R9
+        MIN_A0, MIN_A1, MIN_A2, MIN_A3, MIN_A4,
+        MIN_A5, MIN_A6, MIN_A7, MIN_A8, MIN_A9
     };
     return map[d];
-}
-
-static uint8_t min_roman_tens(int t) {
-    static const uint8_t map[6] = {
-        GLYPH_NONE, MIN_R10, MIN_R20, MIN_R30, MIN_R40, MIN_R50
-    };
-    return map[t];
 }
 
 static uint8_t date_digit(int d, bool uppercase) {
@@ -60,16 +53,16 @@ static uint8_t date_digit(int d, bool uppercase) {
     return uppercase ? upper[d] : lower[d];
 }
 
-static uint8_t date_roman_ones(int d) {
-    static const uint8_t map[11] = {
-        GLYPH_NONE, DATE_R1, DATE_R2, DATE_R3, DATE_R4,
-        DATE_R5, DATE_R6, DATE_R7, DATE_R8, DATE_R9, DATE_R10
+static uint8_t date_arabic(int d) {
+    static const uint8_t map[10] = {
+        DATE_A0, DATE_A1, DATE_A2, DATE_A3, DATE_A4,
+        DATE_A5, DATE_A6, DATE_A7, DATE_A8, DATE_A9
     };
     return map[d];
 }
 
 void format_hour_glyphs(int tm_hour, bool is_24h, bool uppercase,
-                        bool use_dian, bool pad_zero, bool use_roman, uint8_t out[3]) {
+                        bool use_dian, bool pad_zero, bool use_arabic, uint8_t out[3]) {
     out[0] = GLYPH_NONE;
     out[1] = GLYPH_NONE;
     out[2] = GLYPH_NONE;
@@ -82,32 +75,22 @@ void format_hour_glyphs(int tm_hour, bool is_24h, bool uppercase,
 
     uint8_t unit = use_dian ? HOUR_DIAN : HOUR_SHI;
 
-    if (use_roman) {
+    if (use_arabic) {
         if (h == 0) {
-            out[0] = HOUR_R0;
+            out[0] = HOUR_A0;
             out[1] = unit;
         } else if (h <= 9) {
             if (pad_zero) {
-                out[0] = HOUR_R0;
-                out[1] = hour_roman(h);
+                out[0] = HOUR_A0;
+                out[1] = hour_arabic(h);
                 out[2] = unit;
             } else {
-                out[0] = hour_roman(h);
+                out[0] = hour_arabic(h);
                 out[1] = unit;
             }
-        } else if (h == 10) {
-            out[0] = HOUR_R10;
-            out[1] = unit;
-        } else if (h <= 19) {
-            out[0] = HOUR_R10;
-            out[1] = hour_roman(h % 10);
-            out[2] = unit;
-        } else if (h == 20) {
-            out[0] = HOUR_R20;
-            out[1] = unit;
         } else {
-            out[0] = HOUR_R20;
-            out[1] = hour_roman(h % 10);
+            out[0] = hour_arabic(h / 10);
+            out[1] = hour_arabic(h % 10);
             out[2] = unit;
         }
         return;
@@ -157,41 +140,44 @@ void format_weekday_glyphs(int tm_wday, uint8_t out[2]) {
 }
 
 int format_minute_glyphs(int minute, bool uppercase, bool use_nian_sa,
-                         bool pad_zero, bool use_roman, uint8_t out[4]) {
+                         bool pad_zero, bool use_arabic, bool min_zheng_ban, uint8_t out[4]) {
     for (int i = 0; i < 4; i++) out[i] = GLYPH_NONE;
 
     int m = minute % 60;
     if (m < 0) m += 60;
 
-    if (use_roman) {
+    if (min_zheng_ban) {
         if (m == 0) {
-            out[0] = MIN_R0;
+            out[0] = MIN_ZHENG;
+            return 1;
+        }
+        if (m == 30) {
+            out[0] = MIN_BAN;
+            return 1;
+        }
+    }
+
+    if (use_arabic) {
+        if (m == 0) {
+            out[0] = MIN_A0;
             out[1] = MIN_FEN;
             return 2;
         } else if (m <= 9) {
             if (pad_zero) {
-                out[0] = MIN_R0;
-                out[1] = min_roman_ones(m);
+                out[0] = MIN_A0;
+                out[1] = min_arabic(m);
                 out[2] = MIN_FEN;
                 return 3;
             } else {
-                out[0] = min_roman_ones(m);
+                out[0] = min_arabic(m);
                 out[1] = MIN_FEN;
                 return 2;
             }
         } else {
-            int t = m / 10;
-            int o = m % 10;
-            if (o == 0) {
-                out[0] = min_roman_tens(t);
-                out[1] = MIN_FEN;
-                return 2;
-            } else {
-                out[0] = min_roman_tens(t);
-                out[1] = min_roman_ones(o);
-                out[2] = MIN_FEN;
-                return 3;
-            }
+            out[0] = min_arabic(m / 10);
+            out[1] = min_arabic(m % 10);
+            out[2] = MIN_FEN;
+            return 3;
         }
     }
 
@@ -252,34 +238,24 @@ int format_minute_glyphs(int minute, bool uppercase, bool use_nian_sa,
 }
 
 int format_date_glyphs(int month, int day, bool month_upper, bool day_upper,
-                       bool use_roman, uint8_t out[7]) {
+                       bool use_arabic, uint8_t out[7]) {
     for (int i = 0; i < 7; i++) out[i] = GLYPH_NONE;
 
     int pos = 0;
-    if (use_roman) {
-        if (month <= 10) {
-            out[pos++] = date_roman_ones(month);
+    if (use_arabic) {
+        if (month <= 9) {
+            out[pos++] = date_arabic(month);
         } else {
-            out[pos++] = DATE_R10;
-            out[pos++] = date_roman_ones(month % 10);
+            out[pos++] = date_arabic(month / 10);
+            out[pos++] = date_arabic(month % 10);
         }
         out[pos++] = DATE_YUE;
 
-        if (day <= 10) {
-            out[pos++] = date_roman_ones(day);
-        } else if (day <= 19) {
-            out[pos++] = DATE_R10;
-            out[pos++] = date_roman_ones(day % 10);
-        } else if (day == 20) {
-            out[pos++] = DATE_R20;
-        } else if (day <= 29) {
-            out[pos++] = DATE_R20;
-            out[pos++] = date_roman_ones(day % 10);
-        } else if (day == 30) {
-            out[pos++] = DATE_R30;
+        if (day <= 9) {
+            out[pos++] = date_arabic(day);
         } else {
-            out[pos++] = DATE_R30;
-            out[pos++] = DATE_R1;
+            out[pos++] = date_arabic(day / 10);
+            out[pos++] = date_arabic(day % 10);
         }
         out[pos++] = DATE_RI;
         return pos;

@@ -8,7 +8,7 @@
     "items": [
       {
         "type": "heading",
-        "defaultValue": "色彩配置"
+        "defaultValue": "調色"
       },
       {
         "type": "color",
@@ -73,13 +73,23 @@
     "items": [
       {
         "type": "heading",
-        "defaultValue": "中文數字樣式"
+        "defaultValue": "整體字樣"
       },
       {
         "type": "toggle",
-        "messageKey": "KEY_USE_ROMAN",
-        "label": "使用羅馬數字變體（源流明體）",
+        "messageKey": "KEY_USE_ARABIC",
+        "label": "使用阿拉伯數字（源流明體）",
+        "description": "開啟後，小時、分鐘與日期數字將改以源流明體阿拉伯數字顯示（關閉為中文數字）。",
         "defaultValue": false
+      }
+    ]
+  },
+  {
+    "type": "section",
+    "items": [
+      {
+        "type": "heading",
+        "defaultValue": "小時區"
       },
       {
         "type": "toggle",
@@ -96,8 +106,17 @@
       {
         "type": "toggle",
         "messageKey": "KEY_HOUR_PAD_ZERO",
-        "label": "小時個位補零（如 零參點）",
+        "label": "小時個位補零（如 零參點／03點）",
         "defaultValue": false
+      }
+    ]
+  },
+  {
+    "type": "section",
+    "items": [
+      {
+        "type": "heading",
+        "defaultValue": "分鐘區"
       },
       {
         "type": "toggle",
@@ -108,7 +127,7 @@
       {
         "type": "toggle",
         "messageKey": "KEY_MINUTE_PAD_ZERO",
-        "label": "分鐘個位補零（如 〇五分）",
+        "label": "分鐘個位補零（如 〇五分／05分）",
         "defaultValue": false
       },
       {
@@ -116,6 +135,22 @@
         "messageKey": "KEY_USE_NIAN_SA",
         "label": "分鐘使用「廿」「卅」縮寫",
         "defaultValue": false
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_MIN_ZHENG_BAN",
+        "label": "整點／半點顯示「整」「半」",
+        "description": "於整點（:00）與半點（:30）將分字銘牌翻轉為「整」或「半」。",
+        "defaultValue": true
+      }
+    ]
+  },
+  {
+    "type": "section",
+    "items": [
+      {
+        "type": "heading",
+        "defaultValue": "日期區"
       },
       {
         "type": "toggle",
@@ -136,7 +171,7 @@
     "items": [
       {
         "type": "heading",
-        "defaultValue": "機械動態"
+        "defaultValue": "視覺表現"
       },
       {
         "type": "toggle",

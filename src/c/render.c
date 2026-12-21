@@ -49,7 +49,7 @@ typedef struct {
     uint8_t accent_dim;
     InkRamp hour_ink[3]; // per tilt tier
     InkRamp min_ink;
-    InkRamp plaque_ink;
+    InkRamp plaque_ink[3]; // per flip angle tier
     InkRamp date_ink[3]; // per tilt tier
 } ResolvedTheme;
 
@@ -151,7 +151,9 @@ static void resolve_theme(const WatchTheme *src, ResolvedTheme *rt) {
         build_ink_ramp(&rt->date_ink[t], rt->paper[t], src->date_text);
     }
     build_ink_ramp(&rt->min_ink, rt->paper[0], src->minute_text);
-    build_ink_ramp(&rt->plaque_ink, rt->mech_hi, src->minute_text);
+    build_ink_ramp(&rt->plaque_ink[0], rt->mech_hi, src->minute_text);
+    build_ink_ramp(&rt->plaque_ink[1], rt->mech,    src->minute_text);
+    build_ink_ramp(&rt->plaque_ink[2], rt->mech_lo, src->minute_text);
 }
 
 // ==================== Easing Helpers ====================
@@ -418,15 +420,19 @@ static void draw_mechanical_chassis(uint8_t *fb_data, int stride,
     draw_brushed_chassis_bg(fb_data, stride, rt, rev);
 
     int32_t gear_rot = 0;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 3; i++) {
         if (state->min_anim_p[i] < 1000) {
             int steps = render_min_belt_steps(i, state->prev_min_slots[i], state->min_slots[i],
                                               state->min_uppercase, state->use_nian_sa,
-                                              state->min_pad_zero, state->use_roman);
+                                              state->min_pad_zero, state->use_arabic,
+                                              state->min_zheng_ban);
             if (steps > 0) {
                 gear_rot += (state->min_anim_p[i] * 5460 * steps) / 1000;
             }
         }
+    }
+    if (state->min_anim_p[3] < 1000) {
+        gear_rot += (state->min_anim_p[3] * 8192) / 1000;
     }
     if (state->hour_anim_p < 1000) {
         gear_rot += (state->hour_anim_p * 8192) / 1000;
@@ -759,12 +765,12 @@ static uint8_t min_digit_glyph(int d, bool uppercase) {
 }
 
 static int get_belt_track(int belt_idx, bool uppercase, bool use_nian_sa,
-                          bool pad_zero, bool use_roman, uint8_t seq[16]) {
+                          bool pad_zero, bool use_arabic, bool min_zheng_ban, uint8_t seq[16]) {
     if (belt_idx == 3) {
         seq[0] = MIN_FEN;
         return 1;
     }
-    if (use_roman) {
+    if (use_arabic) {
         if (belt_idx == 0) {
             seq[0] = GLYPH_NONE;
             return 1;
@@ -773,21 +779,24 @@ static int get_belt_track(int belt_idx, bool uppercase, bool use_nian_sa,
             int pos = 0;
             seq[pos++] = GLYPH_NONE;
             if (pad_zero) {
-                seq[pos++] = MIN_R0;
+                seq[pos++] = MIN_A0;
             }
-            seq[pos++] = MIN_R10;
-            seq[pos++] = MIN_R20;
-            seq[pos++] = MIN_R30;
-            seq[pos++] = MIN_R40;
-            seq[pos++] = MIN_R50;
+            seq[pos++] = MIN_A1;
+            seq[pos++] = MIN_A2;
+            seq[pos++] = MIN_A3;
+            seq[pos++] = MIN_A4;
+            seq[pos++] = MIN_A5;
             return pos;
         }
-        seq[0]  = MIN_R0;  seq[1]  = MIN_R1;  seq[2]  = MIN_R2;
-        seq[3]  = MIN_R3;  seq[4]  = MIN_R4;  seq[5]  = MIN_R5;
-        seq[6]  = MIN_R6;  seq[7]  = MIN_R7;  seq[8]  = MIN_R8;
-        seq[9]  = MIN_R9;  seq[10] = MIN_R10; seq[11] = MIN_R20;
-        seq[12] = MIN_R30; seq[13] = MIN_R40; seq[14] = MIN_R50;
-        return 15;
+        int pos = 0;
+        if (min_zheng_ban) {
+            seq[pos++] = GLYPH_NONE;
+        }
+        seq[pos++] = MIN_A0; seq[pos++] = MIN_A1; seq[pos++] = MIN_A2;
+        seq[pos++] = MIN_A3; seq[pos++] = MIN_A4; seq[pos++] = MIN_A5;
+        seq[pos++] = MIN_A6; seq[pos++] = MIN_A7; seq[pos++] = MIN_A8;
+        seq[pos++] = MIN_A9;
+        return pos;
     }
     if (belt_idx == 0) {
         seq[0] = GLYPH_NONE;
@@ -810,10 +819,13 @@ static int get_belt_track(int belt_idx, bool uppercase, bool use_nian_sa,
         seq[pos++] = min_digit_glyph(5, uppercase);
         return pos;
     }
-    for (int i = 0; i <= 10; i++) {
-        seq[i] = min_digit_glyph(i, uppercase);
+    int len = 0;
+    if (min_zheng_ban) {
+        seq[len++] = GLYPH_NONE;
     }
-    int len = 11;
+    for (int i = 0; i <= 10; i++) {
+        seq[len++] = min_digit_glyph(i, uppercase);
+    }
     if (use_nian_sa) {
         seq[len++] = MIN_NIAN;
         seq[len++] = MIN_SA;
@@ -830,11 +842,12 @@ static int find_in_track(const uint8_t *seq, int len, uint8_t glyph) {
 
 int render_min_belt_steps(int belt_idx, uint8_t prev_g, uint8_t curr_g,
                           bool uppercase, bool use_nian_sa,
-                          bool pad_zero, bool use_roman) {
+                          bool pad_zero, bool use_arabic, bool min_zheng_ban) {
     if (belt_idx == 3 || prev_g == curr_g) return 0;
 
     uint8_t seq[16];
-    int len = get_belt_track(belt_idx, uppercase, use_nian_sa, pad_zero, use_roman, seq);
+    int len = get_belt_track(belt_idx, uppercase, use_nian_sa, pad_zero,
+                             use_arabic, min_zheng_ban, seq);
     int idx_prev = find_in_track(seq, len, prev_g);
     int idx_curr = find_in_track(seq, len, curr_g);
 
@@ -968,18 +981,175 @@ static void draw_roller_bearing(uint8_t *fb_data, int stride,
 
 static void draw_slanted_plaque(uint8_t *fb_data, int stride,
                                 const ResolvedTheme *rt, int sin_fp,
-                                int belt_cx) {
+                                int belt_cx, uint8_t old_glyph, uint8_t new_glyph,
+                                int anim_p) {
     int scan_y0 = MIN_BELT_CY - MIN_SCAN_HALF_Y;
     int scan_y1 = MIN_BELT_CY + MIN_SCAN_HALF_Y;
     if (scan_y0 < 0) scan_y0 = 0;
     if (scan_y1 > SCREEN_H) scan_y1 = SCREEN_H;
 
-    // 1. Raised 3D beveled metal plaque body + drop shadow + top/bottom mounting tabs
+    bool flipping = (anim_p < 1000 && old_glyph != new_glyph);
+
+    if (!flipping) {
+        // 1. Raised 3D beveled metal plaque body + drop shadow + top/bottom pivot tabs
+        for (int py = scan_y0; py < scan_y1; py++) {
+            int dy = py - MIN_BELT_CY;
+            int xc_est = belt_cx + (dy * sin_fp) / MIN_COS_FP;
+            int x0 = xc_est - 27;
+            int x1 = xc_est + 27;
+            if (x0 < 0) x0 = 0;
+            if (x1 > SCREEN_W) x1 = SCREEN_W;
+
+            uint8_t *fb_row = fb_data + py * stride;
+            for (int px = x0; px < x1; px++) {
+                int dx = px - belt_cx;
+                int s_pix = belt_s_coord(dx, dy, sin_fp);
+                int d_perp = belt_d_coord(dx, dy, sin_fp);
+                int abs_s = s_pix < 0 ? -s_pix : s_pix;
+                int abs_d = d_perp < 0 ? -d_perp : d_perp;
+
+                // Drop shadow below & right of raised plaque
+                if ((d_perp == MIN_PLAQUE_HALF_W + 1 || d_perp == MIN_PLAQUE_HALF_W + 2) &&
+                    s_pix >= -MIN_PLAQUE_HALF_L + 2 && s_pix <= MIN_PLAQUE_HALF_L + 2) {
+                    fb_row[px] = GColorBlackARGB8;
+                    continue;
+                }
+                if ((s_pix == MIN_PLAQUE_HALF_L + 1 || s_pix == MIN_PLAQUE_HALF_L + 2) &&
+                    d_perp >= -MIN_PLAQUE_HALF_W + 2 && d_perp <= MIN_PLAQUE_HALF_W + 2) {
+                    fb_row[px] = GColorBlackARGB8;
+                    continue;
+                }
+
+                // Top & bottom pivot mounting tabs connecting to roller bearings
+                if ((abs_s == MIN_PLAQUE_HALF_L + 1 || abs_s == MIN_PLAQUE_HALF_L + 2) && abs_d <= 6) {
+                    if (abs_d == 6 || abs_s == MIN_PLAQUE_HALF_L + 2) {
+                        fb_row[px] = GColorBlackARGB8;
+                    } else if (abs_d <= 1) {
+                        fb_row[px] = rt->mech_lo;
+                    } else {
+                        fb_row[px] = rt->mech_hi;
+                    }
+                    continue;
+                }
+
+                if (abs_s > MIN_PLAQUE_HALF_L || abs_d > MIN_PLAQUE_HALF_W) continue;
+
+                // Outer dark outline
+                if (abs_s == MIN_PLAQUE_HALF_L || abs_d == MIN_PLAQUE_HALF_W) {
+                    fb_row[px] = GColorBlackARGB8;
+                }
+                // Thick raised 3D bevel (2px highlight top-left, 2px shadow bottom-right)
+                else if (s_pix <= -MIN_PLAQUE_HALF_L + 2 || d_perp <= -MIN_PLAQUE_HALF_W + 2) {
+                    if (s_pix >= MIN_PLAQUE_HALF_L - 2 || d_perp >= MIN_PLAQUE_HALF_W - 2) {
+                        fb_row[px] = rt->mech;
+                    } else if (s_pix == -MIN_PLAQUE_HALF_L + 1 || d_perp == -MIN_PLAQUE_HALF_W + 1) {
+                        fb_row[px] = GColorWhiteARGB8;
+                    } else {
+                        fb_row[px] = rt->mech_hi;
+                    }
+                } else if (s_pix >= MIN_PLAQUE_HALF_L - 2 || d_perp >= MIN_PLAQUE_HALF_W - 2) {
+                    fb_row[px] = (s_pix == MIN_PLAQUE_HALF_L - 1 || d_perp == MIN_PLAQUE_HALF_W - 1)
+                        ? rt->mech_lo : rt->mech;
+                }
+                // Inner recessed bezel groove
+                else if (abs_s == MIN_PLAQUE_HALF_L - 3 || abs_d == MIN_PLAQUE_HALF_W - 3) {
+                    fb_row[px] = (s_pix == -(MIN_PLAQUE_HALF_L - 3) || d_perp == -(MIN_PLAQUE_HALF_W - 3))
+                        ? rt->mech_lo : GColorWhiteARGB8;
+                }
+                // Brushed metallic nameplate surface
+                else {
+                    uint32_t h = (uint32_t)(px * 73 + py * 139 + (px ^ py) * 19);
+                    if ((h & 31) == 0) {
+                        fb_row[px] = rt->mech;
+                    } else if ((h & 63) == 1) {
+                        fb_row[px] = GColorWhiteARGB8;
+                    } else {
+                        fb_row[px] = rt->mech_hi;
+                    }
+                }
+            }
+        }
+
+        // 2. 4 corner screws/rivets
+        const int screw_s[2] = { -(MIN_PLAQUE_HALF_L - 7), (MIN_PLAQUE_HALF_L - 7) };
+        const int screw_d[2] = { -(MIN_PLAQUE_HALF_W - 6), (MIN_PLAQUE_HALF_W - 6) };
+        for (int si = 0; si < 2; si++) {
+            for (int di = 0; di < 2; di++) {
+                int rx = belt_cx + (screw_s[si] * sin_fp + screw_d[di] * MIN_COS_FP) / 1024;
+                int ry = MIN_BELT_CY + (screw_s[si] * MIN_COS_FP - screw_d[di] * sin_fp) / 1024;
+                draw_screw(fb_data, stride, rt, rx, ry);
+            }
+        }
+
+        // 3. Settled glyph ("分" / "整" / "半") centered on the metallic plaque
+        if (s_min_atlas.data && new_glyph != GLYPH_NONE && new_glyph < s_min_atlas.count) {
+            int dst_x = belt_cx - MIN_GLYPH_W / 2;
+            int dst_y = MIN_BELT_CY - MIN_GLYPH_H / 2;
+            int y0 = dst_y < 0 ? 0 : dst_y;
+            int y1 = (dst_y + MIN_GLYPH_H) > SCREEN_H ? SCREEN_H : (dst_y + MIN_GLYPH_H);
+            int x0 = dst_x < 0 ? 0 : dst_x;
+            int x1 = (dst_x + MIN_GLYPH_W) > SCREEN_W ? SCREEN_W : (dst_x + MIN_GLYPH_W);
+            const uint8_t *gdata = s_min_atlas.data + (size_t)new_glyph * s_min_atlas.glyph_bytes;
+
+            for (int py = y0; py < y1; py++) {
+                int sy = py - dst_y;
+                const uint8_t *grow = gdata + sy * MIN_GLYPH_STRIDE;
+                uint8_t *fb_row = fb_data + py * stride;
+                int dy = py - MIN_BELT_CY;
+
+                for (int px = x0; px < x1; px++) {
+                    int dx = px - belt_cx;
+                    int d_perp = belt_d_coord(dx, dy, sin_fp);
+                    if (d_perp < -(MIN_PLAQUE_HALF_W - 4) || d_perp > (MIN_PLAQUE_HALF_W - 4)) continue;
+
+                    int s_pix = belt_s_coord(dx, dy, sin_fp);
+                    if (s_pix < -(MIN_PLAQUE_HALF_L - 4) || s_pix > (MIN_PLAQUE_HALF_L - 4)) continue;
+
+                    int sx = px - dst_x;
+                    uint8_t level = (grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03;
+                    if (level == 0) continue;
+                    fb_row[px] = rt->plaque_ink[0].aa[level];
+                }
+            }
+        }
+        return;
+    }
+
+    // ---- Oblique Horizontal Flip Animation around the Plaque's Tilted Spindle Axis ----
+    // Rotates 0..180 deg around d_perp = 0 (tilted by +/-12 deg according to sin_fp).
+    int eased = ease_in_out_quad(anim_p);
+    int32_t angle = (eased * (TRIG_MAX_ANGLE / 2)) / 1000;
+    int32_t cos_val = cos_lookup(angle);
+    int32_t sin_val = sin_lookup(angle);
+    bool second_half = (eased >= 500);
+    int32_t abs_cos = cos_val < 0 ? -cos_val : cos_val;
+
+    uint8_t active_glyph = second_half ? new_glyph : old_glyph;
+    int cur_half_w = (MIN_PLAQUE_HALF_W * abs_cos) / TRIG_MAX_RATIO;
+    int edge_thick = (4 * sin_val) / TRIG_MAX_RATIO;
+    if (edge_thick < 1 && sin_val > 0) edge_thick = 1;
+
+    // Flip direction follows plaque's tilt angle (\ leans right-forward, / leans left-forward)
+    int flip_dir = (sin_fp >= 0) ? 1 : -1;
+    int persp_sign = second_half ? -flip_dir : flip_dir;
+
+    int tier = (cur_half_w * 3 > MIN_PLAQUE_HALF_W * 2) ? 0
+             : (cur_half_w * 3 > MIN_PLAQUE_HALF_W ? 1 : 2);
+    uint8_t face_base = (tier == 0) ? rt->mech_hi : ((tier == 1) ? rt->mech : rt->mech_lo);
+    uint8_t face_hi   = (tier == 0) ? GColorWhiteARGB8 : ((tier == 1) ? rt->mech_hi : rt->mech);
+    uint8_t face_lo   = (tier == 2) ? GColorBlackARGB8 : rt->mech_lo;
+
+    const uint8_t *gdata = NULL;
+    if (cur_half_w >= 3 && s_min_atlas.data &&
+        active_glyph != GLYPH_NONE && active_glyph < s_min_atlas.count) {
+        gdata = s_min_atlas.data + (size_t)active_glyph * s_min_atlas.glyph_bytes;
+    }
+
     for (int py = scan_y0; py < scan_y1; py++) {
         int dy = py - MIN_BELT_CY;
         int xc_est = belt_cx + (dy * sin_fp) / MIN_COS_FP;
-        int x0 = xc_est - 27;
-        int x1 = xc_est + 27;
+        int x0 = xc_est - 28;
+        int x1 = xc_est + 28;
         if (x0 < 0) x0 = 0;
         if (x1 > SCREEN_W) x1 = SCREEN_W;
 
@@ -991,107 +1161,97 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
             int abs_s = s_pix < 0 ? -s_pix : s_pix;
             int abs_d = d_perp < 0 ? -d_perp : d_perp;
 
-            // Drop shadow below & right of raised plaque
-            if ((d_perp == MIN_PLAQUE_HALF_W + 1 || d_perp == MIN_PLAQUE_HALF_W + 2) &&
-                s_pix >= -MIN_PLAQUE_HALF_L + 2 && s_pix <= MIN_PLAQUE_HALF_L + 2) {
-                fb_row[px] = GColorBlackARGB8;
-                continue;
-            }
-            if ((s_pix == MIN_PLAQUE_HALF_L + 1 || s_pix == MIN_PLAQUE_HALF_L + 2) &&
-                d_perp >= -MIN_PLAQUE_HALF_W + 2 && d_perp <= MIN_PLAQUE_HALF_W + 2) {
-                fb_row[px] = GColorBlackARGB8;
-                continue;
+            // Exposed central pivot spindle connecting top and bottom bearings
+            if (abs_d <= 1 && abs_s <= MIN_PLAQUE_HALF_L + 3) {
+                if (abs_d > cur_half_w || abs_s > MIN_PLAQUE_HALF_L) {
+                    fb_row[px] = (d_perp == -1) ? rt->mech_hi :
+                                 (d_perp == 0)  ? rt->mech : rt->mech_lo;
+                }
             }
 
-            // Top & bottom mounting tabs
-            if ((abs_s == MIN_PLAQUE_HALF_L + 1 || abs_s == MIN_PLAQUE_HALF_L + 2) && abs_d <= 6) {
-                if (abs_d == 6 || abs_s == MIN_PLAQUE_HALF_L + 2) {
+            // 3D perspective keystone along tilted axis: near side slightly taller, far side shorter
+            int s_half_eff = MIN_PLAQUE_HALF_L +
+                (d_perp * persp_sign * sin_val * 3) / (MIN_PLAQUE_HALF_W * TRIG_MAX_RATIO);
+            if (s_half_eff < MIN_PLAQUE_HALF_L - 4) s_half_eff = MIN_PLAQUE_HALF_L - 4;
+            if (s_half_eff > MIN_PLAQUE_HALF_L + 4) s_half_eff = MIN_PLAQUE_HALF_L + 4;
+
+            // Visible 3D metallic thickness slab on the receding side
+            bool on_edge_slab = false;
+            if (edge_thick > 0 && abs_s <= s_half_eff) {
+                if (persp_sign > 0 && d_perp < -cur_half_w && d_perp >= -(cur_half_w + edge_thick)) {
+                    on_edge_slab = true;
+                } else if (persp_sign < 0 && d_perp > cur_half_w && d_perp <= (cur_half_w + edge_thick)) {
+                    on_edge_slab = true;
+                }
+            }
+            if (on_edge_slab) {
+                if (abs_s == s_half_eff ||
+                    (persp_sign > 0 && d_perp == -(cur_half_w + edge_thick)) ||
+                    (persp_sign < 0 && d_perp == (cur_half_w + edge_thick))) {
                     fb_row[px] = GColorBlackARGB8;
-                } else if (abs_d <= 1) {
-                    fb_row[px] = rt->mech_lo;
                 } else {
-                    fb_row[px] = rt->mech_hi;
+                    fb_row[px] = (tier == 0) ? rt->mech : rt->mech_lo;
                 }
                 continue;
             }
 
-            if (abs_s > MIN_PLAQUE_HALF_L || abs_d > MIN_PLAQUE_HALF_W) continue;
-
-            // Outer dark outline
-            if (abs_s == MIN_PLAQUE_HALF_L || abs_d == MIN_PLAQUE_HALF_W) {
+            // Drop shadow offset obliquely behind flipping plaque
+            if (abs_s <= s_half_eff + 2 &&
+                ((d_perp == cur_half_w + 1 || d_perp == cur_half_w + 2) &&
+                 s_pix >= -s_half_eff + 2)) {
                 fb_row[px] = GColorBlackARGB8;
+                continue;
             }
-            // Thick raised 3D bevel (2px highlight top-left, 2px shadow bottom-right)
-            else if (s_pix <= -MIN_PLAQUE_HALF_L + 2 || d_perp <= -MIN_PLAQUE_HALF_W + 2) {
-                if (s_pix >= MIN_PLAQUE_HALF_L - 2 || d_perp >= MIN_PLAQUE_HALF_W - 2) {
-                    fb_row[px] = rt->mech;
-                } else if (s_pix == -MIN_PLAQUE_HALF_L + 1 || d_perp == -MIN_PLAQUE_HALF_W + 1) {
-                    fb_row[px] = GColorWhiteARGB8;
-                } else {
-                    fb_row[px] = rt->mech_hi;
-                }
-            } else if (s_pix >= MIN_PLAQUE_HALF_L - 2 || d_perp >= MIN_PLAQUE_HALF_W - 2) {
-                fb_row[px] = (s_pix == MIN_PLAQUE_HALF_L - 1 || d_perp == MIN_PLAQUE_HALF_W - 1)
-                    ? rt->mech_lo : rt->mech;
+
+            if (abs_s > s_half_eff || abs_d > cur_half_w) continue;
+
+            // Plaque face border & bevel
+            if (abs_s == s_half_eff || abs_d == cur_half_w) {
+                fb_row[px] = GColorBlackARGB8;
+                continue;
             }
-            // Inner recessed bezel groove
-            else if (abs_s == MIN_PLAQUE_HALF_L - 3 || abs_d == MIN_PLAQUE_HALF_W - 3) {
-                fb_row[px] = (s_pix == -(MIN_PLAQUE_HALF_L - 3) || d_perp == -(MIN_PLAQUE_HALF_W - 3))
-                    ? rt->mech_lo : GColorWhiteARGB8;
-            }
-            // Brushed metallic nameplate surface
-            else {
+            if (cur_half_w >= 4 && (s_pix == -s_half_eff + 1 || d_perp == -cur_half_w + 1)) {
+                fb_row[px] = face_hi;
+            } else if (cur_half_w >= 4 && (s_pix == s_half_eff - 1 || d_perp == cur_half_w - 1)) {
+                fb_row[px] = face_lo;
+            } else {
                 uint32_t h = (uint32_t)(px * 73 + py * 139 + (px ^ py) * 19);
-                if ((h & 31) == 0) {
+                if (tier == 0 && (h & 31) == 0) {
                     fb_row[px] = rt->mech;
-                } else if ((h & 63) == 1) {
-                    fb_row[px] = GColorWhiteARGB8;
                 } else {
-                    fb_row[px] = rt->mech_hi;
+                    fb_row[px] = face_base;
+                }
+            }
+
+            // Obliquely foreshortened glyph mapped onto the rotating tilted plaque face
+            if (gdata && abs_d <= cur_half_w - 2 && abs_s <= s_half_eff - 3) {
+                int d_orig = (d_perp * MIN_PLAQUE_HALF_W) / cur_half_w;
+                int s_orig = (s_pix * MIN_PLAQUE_HALF_L) / s_half_eff;
+                int dx_orig = (s_orig * sin_fp + d_orig * MIN_COS_FP + 512) >> 10;
+                int dy_orig = (s_orig * MIN_COS_FP - d_orig * sin_fp + 512) >> 10;
+                int sx = dx_orig + MIN_GLYPH_W / 2;
+                int sy = dy_orig + MIN_GLYPH_H / 2;
+                if ((unsigned)sx < MIN_GLYPH_W && (unsigned)sy < MIN_GLYPH_H) {
+                    const uint8_t *grow = gdata + sy * MIN_GLYPH_STRIDE;
+                    uint8_t level = (grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03;
+                    if (level > 0) {
+                        fb_row[px] = rt->plaque_ink[tier].aa[level];
+                    }
                 }
             }
         }
     }
 
-    // 2. 4 corner screws/rivets
-    const int screw_s[2] = { -(MIN_PLAQUE_HALF_L - 7), (MIN_PLAQUE_HALF_L - 7) };
-    const int screw_d[2] = { -(MIN_PLAQUE_HALF_W - 6), (MIN_PLAQUE_HALF_W - 6) };
-    for (int si = 0; si < 2; si++) {
-        for (int di = 0; di < 2; di++) {
-            int rx = belt_cx + (screw_s[si] * sin_fp + screw_d[di] * MIN_COS_FP) / 1024;
-            int ry = MIN_BELT_CY + (screw_s[si] * MIN_COS_FP - screw_d[di] * sin_fp) / 1024;
-            draw_screw(fb_data, stride, rt, rx, ry);
-        }
-    }
-
-    // 3. Solid black "分" centered on the metallic plaque
-    if (s_min_atlas.data && MIN_FEN < s_min_atlas.count) {
-        int dst_x = belt_cx - MIN_GLYPH_W / 2;
-        int dst_y = MIN_BELT_CY - MIN_GLYPH_H / 2;
-        int y0 = dst_y < 0 ? 0 : dst_y;
-        int y1 = (dst_y + MIN_GLYPH_H) > SCREEN_H ? SCREEN_H : (dst_y + MIN_GLYPH_H);
-        int x0 = dst_x < 0 ? 0 : dst_x;
-        int x1 = (dst_x + MIN_GLYPH_W) > SCREEN_W ? SCREEN_W : (dst_x + MIN_GLYPH_W);
-        const uint8_t *gdata = s_min_atlas.data + (size_t)MIN_FEN * s_min_atlas.glyph_bytes;
-
-        for (int py = y0; py < y1; py++) {
-            int sy = py - dst_y;
-            const uint8_t *grow = gdata + sy * MIN_GLYPH_STRIDE;
-            uint8_t *fb_row = fb_data + py * stride;
-            int dy = py - MIN_BELT_CY;
-
-            for (int px = x0; px < x1; px++) {
-                int dx = px - belt_cx;
-                int d_perp = belt_d_coord(dx, dy, sin_fp);
-                if (d_perp < -(MIN_PLAQUE_HALF_W - 4) || d_perp > (MIN_PLAQUE_HALF_W - 4)) continue;
-
-                int s_pix = belt_s_coord(dx, dy, sin_fp);
-                if (s_pix < -(MIN_PLAQUE_HALF_L - 4) || s_pix > (MIN_PLAQUE_HALF_L - 4)) continue;
-
-                int sx = px - dst_x;
-                uint8_t level = (grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03;
-                if (level == 0) continue;
-                fb_row[px] = rt->plaque_ink.aa[level];
+    // Scaled corner screws when plaque face is wide enough
+    if (cur_half_w >= 9) {
+        const int screw_s[2] = { -(MIN_PLAQUE_HALF_L - 7), (MIN_PLAQUE_HALF_L - 7) };
+        int sd = ((MIN_PLAQUE_HALF_W - 6) * cur_half_w) / MIN_PLAQUE_HALF_W;
+        const int screw_d[2] = { -sd, sd };
+        for (int si = 0; si < 2; si++) {
+            for (int di = 0; di < 2; di++) {
+                int rx = belt_cx + (screw_s[si] * sin_fp + screw_d[di] * MIN_COS_FP) / 1024;
+                int ry = MIN_BELT_CY + (screw_s[si] * MIN_COS_FP - screw_d[di] * sin_fp) / 1024;
+                draw_screw(fb_data, stride, rt, rx, ry);
             }
         }
     }
@@ -1175,9 +1335,11 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
                                      int belt_idx, int belt_cx,
                                      uint8_t prev_g, uint8_t curr_g,
                                      bool uppercase, bool use_nian_sa,
-                                     bool pad_zero, bool use_roman, int anim_p) {
+                                     bool pad_zero, bool use_arabic,
+                                     bool min_zheng_ban, int anim_p) {
     int steps = render_min_belt_steps(belt_idx, prev_g, curr_g,
-                                      uppercase, use_nian_sa, pad_zero, use_roman);
+                                      uppercase, use_nian_sa, pad_zero,
+                                      use_arabic, min_zheng_ban);
     int offset_s = calc_unidir_offset(steps, MIN_S_PITCH, anim_p);
 
     int scan_y0 = MIN_BELT_CY - MIN_SCAN_HALF_Y;
@@ -1218,10 +1380,11 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
     }
 
     uint8_t seq[16];
-    int len = get_belt_track(belt_idx, uppercase, use_nian_sa, pad_zero, use_roman, seq);
+    int len = get_belt_track(belt_idx, uppercase, use_nian_sa, pad_zero,
+                             use_arabic, min_zheng_ban, seq);
     int idx_curr = find_in_track(seq, len, curr_g);
 
-    if (use_roman && belt_idx == 0) {
+    if (use_arabic && belt_idx == 0) {
         int mark_s[4] = { -35, -19, 19, 35 };
         for (int i = 0; i < 4; i++) {
             int cx = belt_cx + (mark_s[i] * sin_fp) / 1024;
@@ -1273,8 +1436,8 @@ static void draw_minute_treads(uint8_t *fb_data, int stride,
         draw_single_slanted_belt(fb_data, stride, rt, sin_fp, i, belt_cx[i],
                                  state->prev_min_slots[i], state->min_slots[i],
                                  state->min_uppercase, state->use_nian_sa,
-                                 state->min_pad_zero, state->use_roman,
-                                 state->min_anim_p[i]);
+                                 state->min_pad_zero, state->use_arabic,
+                                 state->min_zheng_ban, state->min_anim_p[i]);
     }
 
     // 2. Linkage end-pivot bosses on the 3 left tracks' rollers
@@ -1295,8 +1458,10 @@ static void draw_minute_treads(uint8_t *fb_data, int stride,
     // 3. Horizontal reading-row guide rails (underneath raised "分" plaque)
     draw_reading_row_rails(fb_data, stride, rt, sin_fp, belt_cx);
 
-    // 4. Raised slanted industrial metal plaque for "分"
-    draw_slanted_plaque(fb_data, stride, rt, sin_fp, belt_cx[3]);
+    // 4. Raised slanted industrial metal plaque with horizontal flip mechanism ("分" / "整" / "半")
+    draw_slanted_plaque(fb_data, stride, rt, sin_fp, belt_cx[3],
+                        state->prev_min_slots[3], state->min_slots[3],
+                        state->min_anim_p[3]);
 
     // 5. Centered interlocking roller bearings at head and tail of all 4 tracks
     for (int i = 0; i < 4; i++) {

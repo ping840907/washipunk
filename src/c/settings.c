@@ -46,7 +46,8 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_DAY_UPPERCASE, &s_settings->day_uppercase, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_ANIMATION_ENABLED, &s_settings->animation_enabled, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_MIN_SLOPE_REVERSE, &s_settings->min_slope_reverse, &changed);
-    handle_bool_tuple(iter, MESSAGE_KEY_KEY_USE_ROMAN, &s_settings->use_roman, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_USE_ARABIC, &s_settings->use_arabic, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_MIN_ZHENG_BAN, &s_settings->min_zheng_ban, &changed);
 
     handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_CHASSIS_BG, &s_settings->color_chassis_bg, &changed);
     handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_MECH, &s_settings->color_mech, &changed);
@@ -80,7 +81,8 @@ void settings_init(WatchSettings *settings, SettingsChangedCallback on_changed) 
     s_settings->day_uppercase = read_bool_or_default(MESSAGE_KEY_KEY_DAY_UPPERCASE, false);
     s_settings->animation_enabled = read_bool_or_default(MESSAGE_KEY_KEY_ANIMATION_ENABLED, true);
     s_settings->min_slope_reverse = read_bool_or_default(MESSAGE_KEY_KEY_MIN_SLOPE_REVERSE, false);
-    s_settings->use_roman = read_bool_or_default(MESSAGE_KEY_KEY_USE_ROMAN, false);
+    s_settings->use_arabic = read_bool_or_default(MESSAGE_KEY_KEY_USE_ARABIC, false);
+    s_settings->min_zheng_ban = read_bool_or_default(MESSAGE_KEY_KEY_MIN_ZHENG_BAN, true);
 
     s_settings->color_chassis_bg = read_color_or_default(MESSAGE_KEY_KEY_COLOR_CHASSIS_BG, 0x000000);
     s_settings->color_mech = read_color_or_default(MESSAGE_KEY_KEY_COLOR_MECH, 0x555555);

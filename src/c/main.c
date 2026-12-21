@@ -18,9 +18,11 @@ static int s_min_anim_dur[4] = { 360, 360, 360, 360 };
 static int s_week_anim_dur = 380;
 
 static void fill_minute_slots(int minute, bool uppercase, bool use_nian_sa,
-                              bool pad_zero, bool use_roman, uint8_t out_slots[4]) {
+                              bool pad_zero, bool use_arabic, bool min_zheng_ban,
+                              uint8_t out_slots[4]) {
     uint8_t tmp[4];
-    int len = format_minute_glyphs(minute, uppercase, use_nian_sa, pad_zero, use_roman, tmp);
+    int len = format_minute_glyphs(minute, uppercase, use_nian_sa, pad_zero,
+                                   use_arabic, min_zheng_ban, tmp);
     int offset = 4 - len;
     for (int i = 0; i < 4; i++) {
         out_slots[i] = (i < offset) ? GLYPH_NONE : tmp[i - offset];
@@ -32,7 +34,7 @@ static void compute_target_state(struct tm *t, WatchDisplayState *dst) {
 
     format_hour_glyphs(t->tm_hour, is_24h, s_settings.hour_uppercase,
                        s_settings.hour_use_dian, s_settings.hour_pad_zero,
-                       s_settings.use_roman, dst->hour);
+                       s_settings.use_arabic, dst->hour);
     format_weekday_glyphs(t->tm_wday, dst->week);
     format_weekday_glyphs((t->tm_wday + 1) % 7, dst->next_week);
 
@@ -40,14 +42,16 @@ static void compute_target_state(struct tm *t, WatchDisplayState *dst) {
     dst->use_nian_sa = s_settings.use_nian_sa;
     dst->min_pad_zero = s_settings.minute_pad_zero;
     dst->min_slope_reverse = s_settings.min_slope_reverse;
-    dst->use_roman = s_settings.use_roman;
+    dst->use_arabic = s_settings.use_arabic;
+    dst->min_zheng_ban = s_settings.min_zheng_ban;
     fill_minute_slots(t->tm_min, dst->min_uppercase, dst->use_nian_sa,
-                      dst->min_pad_zero, dst->use_roman, dst->min_slots);
+                      dst->min_pad_zero, dst->use_arabic, dst->min_zheng_ban,
+                      dst->min_slots);
 
     int month = t->tm_mon + 1;
     int day = t->tm_mday;
     format_date_glyphs(month, day, s_settings.month_uppercase, s_settings.day_uppercase,
-                       dst->use_roman, dst->date);
+                       dst->use_arabic, dst->date);
 
     dst->theme.chassis_bg = s_settings.color_chassis_bg.argb;
     dst->theme.mech = s_settings.color_mech.argb;
@@ -176,10 +180,11 @@ static void refresh_time(struct tm *t, bool animate) {
             next_st.date_anim_p = 0;
         }
 
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 3; i++) {
             int steps = render_min_belt_steps(i, s_state.min_slots[i], next_st.min_slots[i],
                                               next_st.min_uppercase, next_st.use_nian_sa,
-                                              next_st.min_pad_zero, next_st.use_roman);
+                                              next_st.min_pad_zero, next_st.use_arabic,
+                                              next_st.min_zheng_ban);
             if (steps > 0) {
                 int dur = 380 + (steps - 1) * 180;
                 if (dur > 2000) dur = 2000;
@@ -190,6 +195,14 @@ static void refresh_time(struct tm *t, bool animate) {
                 next_st.prev_min_slots[i] = next_st.min_slots[i];
                 next_st.min_anim_p[i] = 1000;
             }
+        }
+        if (s_state.min_slots[3] != next_st.min_slots[3]) {
+            s_min_anim_dur[3] = 480;
+            next_st.prev_min_slots[3] = s_state.min_slots[3];
+            next_st.min_anim_p[3] = 0;
+        } else {
+            next_st.prev_min_slots[3] = next_st.min_slots[3];
+            next_st.min_anim_p[3] = 1000;
         }
 
         s_state = next_st;

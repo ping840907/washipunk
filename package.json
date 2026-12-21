@@ -44,7 +44,8 @@
       "KEY_HOUR_PAD_ZERO": 14,
       "KEY_MINUTE_PAD_ZERO": 15,
       "KEY_MIN_SLOPE_REVERSE": 16,
-      "KEY_USE_ROMAN": 17
+      "KEY_USE_ARABIC": 17,
+      "KEY_MIN_ZHENG_BAN": 18
     },
     "resources": {
       "media": [
