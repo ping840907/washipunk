@@ -67,7 +67,8 @@ void audio_deinit(void) {
 
 #ifdef SPEAKER_MAX_TRACKS
 static uint32_t build_loop_envelope(SpeakerNote notes[3], uint16_t dur_ms,
-                                    uint8_t vel_start, uint8_t vel_mid, uint8_t vel_end) {
+                                    uint8_t vel_start, uint8_t vel_mid, uint8_t vel_end,
+                                    uint8_t end_midi_note) {
     if (dur_ms > 10000) dur_ms = 10000;
     if (dur_ms < 120) {
         notes[0] = (SpeakerNote){
@@ -98,9 +99,8 @@ static uint32_t build_loop_envelope(SpeakerNote notes[3], uint16_t dur_ms,
         .velocity = vel_mid,
         .reserved = 0,
     };
-    // Slight 1-semitone wind-down as the mechanism settles into its detent
     notes[2] = (SpeakerNote){
-        .midi_note = 59,
+        .midi_note = end_midi_note,
         .waveform = SpeakerWaveformSine,
         .duration_ms = d_end,
         .velocity = vel_end,
@@ -150,7 +150,8 @@ void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms, uint
             s_tread_notes, tread_ms,
             scale_vel(54, active_tracks),
             scale_vel(72, active_tracks),
-            scale_vel(44, active_tracks));
+            scale_vel(44, active_tracks),
+            59);
         s_tracks[num_tracks++] = (SpeakerTrack){
             .notes = s_tread_notes,
             .num_notes = n,
@@ -162,15 +163,17 @@ void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms, uint
         s_gear_sample = (SpeakerSample){
             .data = s_gear_clip.data,
             .num_bytes = s_gear_clip.size,
-            .format = SpeakerPcmFormat_8kHz_8bit,
+            .format = SpeakerPcmFormat_16kHz_8bit,
             .base_midi_note = 60,
             .loop = true,
         };
+        // Keep ethereal gear pitch strictly fixed (60) throughout the envelope
         uint32_t n = build_loop_envelope(
             s_gear_notes, gear_ms,
-            scale_vel(52, active_tracks),
-            scale_vel(68, active_tracks),
-            scale_vel(42, active_tracks));
+            scale_vel(58, active_tracks),
+            scale_vel(74, active_tracks),
+            scale_vel(42, active_tracks),
+            60);
         s_tracks[num_tracks++] = (SpeakerTrack){
             .notes = s_gear_notes,
             .num_notes = n,
@@ -180,9 +183,9 @@ void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms, uint
 
     if (use_flip) {
         uint16_t clamped_flip = flip_ms > 10000 ? 10000 : flip_ms;
-        // 480ms metal plaque flip plays 2 semitones deeper (~471ms natural length);
+        // 480ms metal plaque flip plays 1 semitone lower (~445ms) to stay crisp & miniature;
         // 420ms washi cube flip plays at unshifted base pitch (420ms).
-        uint8_t flip_note = (clamped_flip >= 460) ? 58 : 60;
+        uint8_t flip_note = (clamped_flip >= 460) ? 59 : 60;
         s_flip_sample = (SpeakerSample){
             .data = s_flip_clip.data,
             .num_bytes = s_flip_clip.size,
@@ -194,7 +197,7 @@ void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms, uint
             .midi_note = flip_note,
             .waveform = SpeakerWaveformSine,
             .duration_ms = clamped_flip,
-            .velocity = scale_vel(98, active_tracks),
+            .velocity = scale_vel(108, active_tracks),
             .reserved = 0,
         };
         s_tracks[num_tracks++] = (SpeakerTrack){

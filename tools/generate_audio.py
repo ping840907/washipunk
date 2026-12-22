@@ -19,6 +19,7 @@ import wave
 from pathlib import Path
 
 SAMPLE_RATE = 8000
+GEAR_SAMPLE_RATE = 16000
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DATA = ROOT / "resources" / "data"
 OUT_PREVIEW_DIR = ROOT / "tools"
@@ -61,9 +62,9 @@ def bandpass_filter(samples, low_hz: float, high_hz: float, sr: int = SAMPLE_RAT
     return lowpass_filter(highpass_filter(samples, low_hz, passes=2, sr=sr), high_hz, passes=2, sr=sr)
 
 
-def make_seamless_loop(samples, fade_ms: int = 32):
+def make_seamless_loop(samples, fade_ms: int = 32, sr: int = SAMPLE_RATE):
     """Overlap-add raised-cosine crossfade so loop=true has zero seam click."""
-    fade_n = int(SAMPLE_RATE * fade_ms / 1000)
+    fade_n = int(sr * fade_ms / 1000)
     n = len(samples) - fade_n
     out = samples[:n]
     for i in range(fade_n):
@@ -93,11 +94,11 @@ def normalize_and_quantize_s8(samples, peak_target: float) -> bytes:
     return bytes(pcm)
 
 
-def save_wav_preview(path: Path, pcm_s8: bytes):
+def save_wav_preview(path: Path, pcm_s8: bytes, sr: int = SAMPLE_RATE):
     with wave.open(str(path), "wb") as wf:
         wf.setnchannels(1)
         wf.setsampwidth(2)
-        wf.setframerate(SAMPLE_RATE)
+        wf.setframerate(sr)
         frames = bytearray()
         for b in pcm_s8:
             s = b - 256 if b >= 128 else b
@@ -109,7 +110,7 @@ def generate_tread_loop() -> bytes:
     """Warm low-mid washi paper belt rolling loop (461 ms = 3688 bytes, band: 480-1150 Hz)."""
     rng = random.Random(4201)
     fade_ms = 32
-    loop_n = 3688  # 461 ms (coprime-like against gear's 2984 B / 373 ms)
+    loop_n = 3688  # 461 ms (coprime-like against gear's 373 ms)
     total_n = loop_n + int(SAMPLE_RATE * fade_ms / 1000)
 
     # 1. Soft brushed washi-paper friction bed carved to 480-1150 Hz
@@ -142,156 +143,193 @@ def generate_tread_loop() -> bytes:
         mixed[i] = (paper_bed[i] * 1.55 + taps[i] * 0.34) * mod
 
     looped = make_seamless_loop(mixed, fade_ms=fade_ms)
-    return normalize_and_quantize_s8(looped, peak_target=30.0)
+    return normalize_and_quantize_s8(looped, peak_target=28.0)
 
 
 def generate_gear_loop() -> bytes:
-    """Metallic brass/steel gear-train meshing loop (373 ms = 2984 bytes, band: 1450-3550 Hz)."""
+    """High ethereal gear chimes blended with mechanical brass gear-teeth clacks (16 kHz, 373 ms = 5968 B)."""
+    sr = GEAR_SAMPLE_RATE
     rng = random.Random(8409)
-    fade_ms = 32
-    loop_n = 2984  # 373 ms (coprime-like against tread's 461 ms)
-    total_n = loop_n + int(SAMPLE_RATE * fade_ms / 1000)
+    fade_ms = 40
+    loop_n = 5968  # 373 ms at 16 kHz (coprime-like against tread's 461 ms)
+    total_n = loop_n + int(sr * fade_ms / 1000)
 
-    # Fine meshing watchmaking gear teeth (~24 Hz -> 9 teeth per 373 ms) with metallic clinks
+    # Layer 1: Original mechanical brass/steel gear-teeth "ka-ka" clacks (~24 Hz -> 9 teeth)
+    clack = [0.0] * total_n
     num_teeth = 9
-    step = loop_n / num_teeth
-    sig = [0.0] * total_n
-
+    tick_step = loop_n / num_teeth
     for k in range(num_teeth + 2):
-        center = int(round(k * step + rng.uniform(-7.0, 7.0)))
-        # Every 3rd tooth has a slightly brighter brass pinion clink for organic mechanical rhythm
+        center = int(round(k * tick_step + rng.uniform(-10.0, 10.0)))
         is_accent = (k % 3 == 0)
-        amp = rng.uniform(0.76, 1.0) * (1.15 if is_accent else (0.85 if (k % 2 == 1) else 0.95))
-
-        # Inharmonic metallic partial ratios (1.0 : 1.47 : 1.98) for authentic steel/brass clink
-        f1 = rng.uniform(1660.0, 1820.0)
-        f2 = f1 * rng.uniform(1.44, 1.50)  # ~2420-2700 Hz
-        f3 = min(3580.0, f1 * rng.uniform(1.92, 2.02))  # ~3250-3580 Hz crisp metallic edge
-
-        # 1. Primary metal-on-metal tooth impact + inharmonic metallic ring
-        ring_len = 144 if is_accent else 104  # 18 ms / 13 ms
-        tau_ring = 0.0048 if is_accent else 0.0032
+        amp = rng.uniform(0.76, 1.0) * (1.12 if is_accent else (0.82 if (k % 2 == 1) else 0.94))
+        f_tooth = rng.uniform(1340.0, 1480.0)
+        f_ring = rng.uniform(2160.0, 2420.0)
+        ring_len = int(sr * (0.014 if is_accent else 0.011))
         for j in range(ring_len):
             idx = center + j
             if 0 <= idx < total_n:
-                t = j / SAMPLE_RATE
-                env_impact = math.exp(-t / 0.0009)
-                env_ring = math.exp(-t / tau_ring) * (1.0 - math.exp(-t / 0.00018))
-                # Brief metallic strike burst at t < 1.5 ms
-                strike = rng.uniform(-1.0, 1.0) * env_impact * 0.55 if j < 14 else 0.0
-                metal = (
-                    0.44 * math.sin(2.0 * math.pi * f1 * t)
-                    + 0.36 * math.sin(2.0 * math.pi * f2 * t)
-                    + 0.30 * math.sin(2.0 * math.pi * f3 * t)
-                ) * env_ring
-                sig[idx] += amp * (metal + strike)
+                t = j / sr
+                env_impact = math.exp(-t / 0.00085)
+                env_click = math.exp(-t / 0.0024) * (1.0 - math.exp(-t / 0.00022))
+                strike = rng.uniform(-1.0, 1.0) * env_impact * 0.50 if j < 22 else 0.0
+                tooth = (
+                    0.56 * math.sin(2.0 * math.pi * f_tooth * t)
+                    + 0.44 * math.sin(2.0 * math.pi * f_ring * t)
+                ) * env_click
+                clack[idx] += amp * (tooth + strike)
 
-        # 2. Subtle secondary tooth-backlash micro-clink (~3-4 ms after primary contact)
-        backlash_off = int(round(rng.uniform(22.0, 32.0)))
-        fb1 = rng.uniform(2180.0, 2420.0)
-        fb2 = min(3620.0, fb1 * 1.43)
-        for j in range(56):
+        # Subtle secondary tooth-backlash micro-clack (~3.5 ms after primary contact)
+        backlash_off = int(round(rng.uniform(48.0, 64.0)))
+        fb1 = rng.uniform(1860.0, 2120.0)
+        fb2 = fb1 * 1.42
+        for j in range(96):  # 6 ms
             idx = center + backlash_off + j
             if 0 <= idx < total_n:
-                t = j / SAMPLE_RATE
-                env_b = math.exp(-t / 0.0018) * (1.0 - math.exp(-t / 0.0002))
-                s_b = 0.55 * math.sin(2.0 * math.pi * fb1 * t) + 0.45 * math.sin(2.0 * math.pi * fb2 * t)
-                sig[idx] += amp * 0.42 * env_b * s_b
+                t = j / sr
+                env_b = math.exp(-t / 0.0016) * (1.0 - math.exp(-t / 0.00018))
+                clack[idx] += amp * 0.42 * env_b * (
+                    0.58 * math.sin(2.0 * math.pi * fb1 * t)
+                    + 0.42 * math.sin(2.0 * math.pi * fb2 * t)
+                )
 
-    # Carve cleanly above tread (480-1150 Hz) while preserving bright metallic clink up to 3550 Hz
-    sig = bandpass_filter(sig, 1450.0, 3550.0)
+    # Keep mechanical clacks cleanly above the 480-1150 Hz tread band
+    clack = bandpass_filter(clack, 1250.0, 3200.0, sr=sr)
 
-    raw_noise = [rng.uniform(-1.0, 1.0) for _ in range(total_n)]
-    bed = bandpass_filter(raw_noise, 1800.0, 3200.0)
-    mixed = [sig[i] * 0.94 + bed[i] * 0.14 for i in range(total_n)]
+    # Layer 2: High fixed-pitch ethereal metallic "ding-ding" blooms (no melody / no pitch jumps)
+    ding = [0.0] * total_n
+    f_ethereal = 3520.0  # A7: luminous, airy high watch-crystal resonance
+    f_shimmer  = 3527.0  # +7.0 Hz gentle beating pair for floating ethereal halo
+    f_fifth    = 5274.0  # E8: crystalline upper fifth shimmer (cleanly resolved at 16 kHz)
 
-    looped = make_seamless_loop(mixed, fade_ms=fade_ms)
-    return normalize_and_quantize_s8(looped, peak_target=32.0)
+    num_dings = 2
+    ding_step = loop_n / num_dings
+    for k in range(num_dings + 2):
+        center = int(round(k * ding_step + rng.uniform(-12.0, 12.0)))
+        amp = rng.uniform(0.78, 0.96)
+        for j in range(1360):  # 85 ms ethereal sustain at 16 kHz
+            idx = center + j
+            if 0 <= idx < total_n:
+                t = j / sr
+                env_main = math.exp(-t / 0.032) * (1.0 - math.exp(-t / 0.0010))
+                env_air  = math.exp(-t / 0.018) * (1.0 - math.exp(-t / 0.0005))
+                env_ping = math.exp(-t / 0.0012) * (1.0 - math.exp(-t / 0.00014))
+                halo = (
+                    0.54 * math.sin(2.0 * math.pi * f_ethereal * t)
+                    + 0.34 * math.sin(2.0 * math.pi * f_shimmer * t)
+                ) * env_main
+                overtone = 0.28 * env_air * math.sin(2.0 * math.pi * f_fifth * t)
+                ping = 0.22 * env_ping * math.sin(2.0 * math.pi * 6120.0 * t)
+                ding[idx] += amp * (halo + overtone + ping)
+
+    ding = bandpass_filter(ding, 2600.0, 6800.0, sr=sr)
+
+    # Keep mechanical clacks as the dominant voice; tuck ethereal dings underneath as a faint shimmer
+    clack_peak = max(abs(x) for x in clack) or 1.0
+    ding_peak = max(abs(x) for x in ding) or 1.0
+    sig = [
+        1.00 * (clack[i] / clack_peak) + 0.18 * (ding[i] / ding_peak)
+        for i in range(total_n)
+    ]
+
+    looped = make_seamless_loop(sig, fade_ms=fade_ms, sr=sr)
+    return normalize_and_quantize_s8(looped, peak_target=34.0)
 
 
 def generate_flip_oneshot() -> bytes:
-    """Crisp split-flap / swivel plaque flip sound (420 ms = 3360 bytes)."""
+    """Decisive, higher-pitched miniature tile 'PA!' snap sound (420 ms = 3360 bytes)."""
     rng = random.Random(1337)
     n = int(SAMPLE_RATE * 0.42)  # 3360 bytes (matches ANIM_DURATION_MS = 420 ms)
     out = [0.0] * n
 
-    # 1. Crisp latch release snap at t = 12 ms
-    t_rel = int(SAMPLE_RATE * 0.012)
-    for j in range(64):
+    # 1. Tiny crisp latch release micro-click at t = 10 ms
+    t_rel = int(SAMPLE_RATE * 0.010)
+    for j in range(36):
         idx = t_rel + j
         if idx < n:
             t = j / SAMPLE_RATE
-            env = math.exp(-t / 0.0018) * (1.0 - math.exp(-t / 0.00018))
-            snap = rng.uniform(-1.0, 1.0) * math.exp(-t / 0.0006) * 0.40 if j < 10 else 0.0
-            out[idx] += 0.46 * env * (
-                0.55 * math.sin(2.0 * math.pi * 2880.0 * t)
-                + 0.45 * math.sin(2.0 * math.pi * 3520.0 * t)
-            ) + snap * 0.35
+            env = math.exp(-t / 0.0010) * (1.0 - math.exp(-t / 0.00015))
+            out[idx] += 0.20 * env * math.sin(2.0 * math.pi * 3320.0 * t)
 
-    # 2. Light air-whoosh / swivel brush (35 ms .. 300 ms, band: 560-1320 Hz)
+    # 2. Very light miniature air-flick (45 ms .. 255 ms)
     raw_noise = [rng.uniform(-1.0, 1.0) for _ in range(n)]
-    whoosh_bed = bandpass_filter(raw_noise, 560.0, 1320.0)
-    w_start = int(SAMPLE_RATE * 0.035)
-    w_end = int(SAMPLE_RATE * 0.300)
+    whoosh_bed = bandpass_filter(raw_noise, 900.0, 1850.0)
+    w_start = int(SAMPLE_RATE * 0.045)
+    w_end = int(SAMPLE_RATE * 0.255)
     w_len = w_end - w_start
     for i in range(w_start, w_end):
         u = (i - w_start) / w_len
-        env = math.sin(math.pi * u) ** 1.6
-        out[i] += 0.50 * env * whoosh_bed[i]
+        env = math.sin(math.pi * u) ** 1.8
+        out[i] += 0.14 * env * whoosh_bed[i]
 
-    # 3. Crisp, snappy split-flap detent clack at t = 315 ms
-    t_settle = int(SAMPLE_RATE * 0.315)
-    # Pre-build a crisp high-passed impact burst for tactile snap
-    burst_raw = [rng.uniform(-1.0, 1.0) for _ in range(48)]
-    burst_hp = highpass_filter(burst_raw, 1900.0, passes=2)
-    for j in range(420):
-        idx = t_settle + j
+    # 3. Decisive miniature-tile 'PA!' slap at t = 290 ms (higher pitch, tighter decay)
+    t_slap = int(SAMPLE_RATE * 0.290)
+    slap_raw = [rng.uniform(-1.0, 1.0) for _ in range(56)]
+    slap_bp = bandpass_filter(slap_raw, 1100.0, 3750.0)
+    for j in range(200):  # 25 ms ultra-crisp, compact miniature impact
+        idx = t_slap + j
         if idx < n:
             t = j / SAMPLE_RATE
-            env_body = math.exp(-t / 0.0085) * (1.0 - math.exp(-t / 0.0004))
-            env_slap = math.exp(-t / 0.0030) * (1.0 - math.exp(-t / 0.0002))
-            env_crisp = math.exp(-t / 0.0015) * (1.0 - math.exp(-t / 0.00015))
-            body = math.sin(2.0 * math.pi * (540.0 - 95.0 * min(1.0, t / 0.02)) * t)
-            slap = math.sin(2.0 * math.pi * 1580.0 * t)
-            crisp1 = math.sin(2.0 * math.pi * 2920.0 * t)
-            crisp2 = math.sin(2.0 * math.pi * 3510.0 * t)
-            impact = burst_hp[j] * math.exp(-t / 0.0009) * 0.75 if j < len(burst_hp) else 0.0
+            # Sharp zero-latency pressure spike for decisive 'PA!'
+            spike = math.exp(-t / 0.00040) * (1.0 if j < 2 else -0.45) if j < 6 else 0.0
+            # Higher-pitched broadband miniature flat-plate crack
+            crack = slap_bp[j] * math.exp(-t / 0.0013) * 1.55 if j < len(slap_bp) else 0.0
+            # Compact high-pitched tile body (1380 -> 980 Hz, tight 3.4 ms decay)
+            env_body = math.exp(-t / 0.0034)
+            body = math.sin(2.0 * math.pi * (1380.0 - 400.0 * min(1.0, t / 0.006)) * t)
+            # Crisp miniature plate-edge snap harmonics (2150 Hz + 3080 Hz + 3640 Hz)
+            env_mid = math.exp(-t / 0.0020)
+            env_hi  = math.exp(-t / 0.0011)
+            mid_snap = math.sin(2.0 * math.pi * 2150.0 * t)
+            hi_snap  = 0.58 * math.sin(2.0 * math.pi * 3080.0 * t) + 0.42 * math.sin(2.0 * math.pi * 3640.0 * t)
+
             out[idx] += (
-                0.56 * env_body * body
-                + 0.58 * env_slap * slap
-                + 0.48 * env_crisp * crisp1
-                + 0.38 * env_crisp * crisp2
-                + impact
+                0.72 * spike
+                + crack
+                + 0.68 * env_body * body
+                + 0.58 * env_mid * mid_snap
+                + 0.52 * env_hi * hi_snap
+            )
+
+    # 4. Tiny high-pitched secondary seat click (+5.5 ms) as miniature tile settles flat
+    t_bounce = t_slap + int(SAMPLE_RATE * 0.0055)
+    for j in range(40):
+        idx = t_bounce + j
+        if idx < n:
+            t = j / SAMPLE_RATE
+            env = math.exp(-t / 0.0011)
+            out[idx] += 0.24 * env * (
+                0.55 * math.sin(2.0 * math.pi * 2360.0 * t)
+                + 0.45 * math.sin(2.0 * math.pi * 3480.0 * t)
             )
 
     tail = int(SAMPLE_RATE * 0.015)
     for i in range(tail):
         out[n - 1 - i] *= i / tail
 
-    return normalize_and_quantize_s8(out, peak_target=62.0)
+    return normalize_and_quantize_s8(out, peak_target=65.0)
 
 
 def main():
     OUT_DATA.mkdir(parents=True, exist_ok=True)
 
     assets = [
-        ("sfx_tread.bin", "preview_sfx_tread.wav", generate_tread_loop()),
-        ("sfx_gear.bin", "preview_sfx_gear.wav", generate_gear_loop()),
-        ("sfx_flip.bin", "preview_sfx_flip.wav", generate_flip_oneshot()),
+        ("sfx_tread.bin", "preview_sfx_tread.wav", generate_tread_loop(), SAMPLE_RATE),
+        ("sfx_gear.bin", "preview_sfx_gear.wav", generate_gear_loop(), GEAR_SAMPLE_RATE),
+        ("sfx_flip.bin", "preview_sfx_flip.wav", generate_flip_oneshot(), SAMPLE_RATE),
     ]
 
     total_bytes = 0
     peaks = []
-    for bin_name, wav_name, pcm in assets:
+    for bin_name, wav_name, pcm, sr in assets:
         bin_path = OUT_DATA / bin_name
         bin_path.write_bytes(pcm)
-        save_wav_preview(OUT_PREVIEW_DIR / wav_name, pcm)
+        save_wav_preview(OUT_PREVIEW_DIR / wav_name, pcm, sr=sr)
         total_bytes += len(pcm)
-        dur_ms = int(round(len(pcm) * 1000 / SAMPLE_RATE))
+        dur_ms = int(round(len(pcm) * 1000 / sr))
         signed = [b - 256 if b >= 128 else b for b in pcm]
         pk = max(abs(x) for x in signed)
         peaks.append(pk)
-        print(f"Wrote {bin_name}: {len(pcm)} bytes ({dur_ms} ms, peak=+/-{pk}/127)")
+        print(f"Wrote {bin_name}: {len(pcm)} bytes ({dur_ms} ms @ {sr}Hz, peak=+/-{pk}/127)")
 
     sum_peaks = sum(peaks)
     print(f"Total audio sample bytes: {total_bytes} / 16384 (SPEAKER_MAX_SAMPLE_BYTES_TOTAL)")
