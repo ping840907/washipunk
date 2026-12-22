@@ -13,9 +13,9 @@
 #define MIN_BELT_CY 126
 #define MIN_HALF_L 42
 #define MIN_ROLLER_THICK 3
-#define MIN_PLAQUE_HALF_L 45
+#define MIN_PLAQUE_HALF_L 39
 #define MIN_PLAQUE_HALF_W 21
-#define MIN_SCAN_HALF_Y 52
+#define MIN_SCAN_HALF_Y 54
 #define MIN_AP_Y0 106
 #define MIN_AP_Y1 146
 #define MIN_HALF_W 19
@@ -1037,18 +1037,6 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
                     continue;
                 }
 
-                // Top & bottom pivot mounting tabs connecting to roller bearings
-                if ((abs_s == MIN_PLAQUE_HALF_L + 1 || abs_s == MIN_PLAQUE_HALF_L + 2) && abs_d <= 6) {
-                    if (abs_d == 6 || abs_s == MIN_PLAQUE_HALF_L + 2) {
-                        fb_row[px] = GColorBlackARGB8;
-                    } else if (abs_d <= 1) {
-                        fb_row[px] = rt->mech_lo;
-                    } else {
-                        fb_row[px] = rt->mech_hi;
-                    }
-                    continue;
-                }
-
                 if (abs_s > MIN_PLAQUE_HALF_L || abs_d > MIN_PLAQUE_HALF_W) continue;
 
                 // Outer dark outline
@@ -1153,8 +1141,14 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
     int tier = (cur_half_w * 3 > MIN_PLAQUE_HALF_W * 2) ? 0
              : (cur_half_w * 3 > MIN_PLAQUE_HALF_W ? 1 : 2);
     uint8_t face_base = (tier == 0) ? rt->plaque_base : ((tier == 1) ? rt->plaque_mid : rt->plaque_lo);
+    uint8_t face_mid  = (tier == 0) ? rt->plaque_mid  : ((tier == 1) ? rt->plaque_lo  : GColorBlackARGB8);
     uint8_t face_hi   = (tier == 0) ? rt->plaque_hi   : ((tier == 1) ? rt->plaque_base : rt->plaque_mid);
     uint8_t face_lo   = (tier == 2) ? GColorBlackARGB8 : rt->plaque_lo;
+
+    int groove_d = ((MIN_PLAQUE_HALF_W - 3) * cur_half_w + MIN_PLAQUE_HALF_W / 2) / MIN_PLAQUE_HALF_W;
+    if (groove_d > cur_half_w - 2) groove_d = cur_half_w - 2;
+    bool has_groove = (cur_half_w >= 6 && groove_d >= 3);
+    bool has_bevel2 = (cur_half_w >= 14 && groove_d <= cur_half_w - 3);
 
     const uint8_t *gdata = NULL;
     if (cur_half_w >= 3 && s_min_atlas.data &&
@@ -1179,10 +1173,17 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
             int abs_d = d_perp < 0 ? -d_perp : d_perp;
 
             // Exposed central pivot spindle connecting top and bottom bearings
-            if (abs_d <= 1 && abs_s <= MIN_PLAQUE_HALF_L + 3) {
+            if (abs_d <= 2 && abs_s <= MIN_PLAQUE_HALF_L + 2) {
                 if (abs_d > cur_half_w || abs_s > MIN_PLAQUE_HALF_L) {
-                    fb_row[px] = (d_perp == -1) ? rt->mech_hi :
-                                 (d_perp == 0)  ? rt->mech : rt->mech_lo;
+                    if (abs_d == 2) {
+                        fb_row[px] = GColorBlackARGB8;
+                    } else if (d_perp == -1) {
+                        fb_row[px] = rt->plaque_hi;
+                    } else if (d_perp == 0) {
+                        fb_row[px] = rt->mech_hi;
+                    } else {
+                        fb_row[px] = rt->mech;
+                    }
                 }
             }
 
@@ -1222,19 +1223,39 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
 
             if (abs_s > s_half_eff || abs_d > cur_half_w) continue;
 
-            // Plaque face border & bevel
+            // Plaque face border, 3D bevel, and inner recessed bezel groove
             if (abs_s == s_half_eff || abs_d == cur_half_w) {
                 fb_row[px] = GColorBlackARGB8;
                 continue;
             }
+            int groove_s = s_half_eff - 3;
             if (cur_half_w >= 4 && (s_pix == -s_half_eff + 1 || d_perp == -cur_half_w + 1)) {
-                fb_row[px] = face_hi;
+                if (s_pix >= s_half_eff - (has_bevel2 ? 2 : 1) ||
+                    d_perp >= cur_half_w - (has_bevel2 ? 2 : 1)) {
+                    fb_row[px] = face_mid;
+                } else {
+                    fb_row[px] = face_hi;
+                }
             } else if (cur_half_w >= 4 && (s_pix == s_half_eff - 1 || d_perp == cur_half_w - 1)) {
                 fb_row[px] = face_lo;
+            } else if (has_bevel2 && (s_pix == -s_half_eff + 2 || d_perp == -cur_half_w + 2)) {
+                fb_row[px] = (s_pix >= s_half_eff - 2 || d_perp >= cur_half_w - 2)
+                    ? face_mid : face_base;
+            } else if (has_bevel2 && (s_pix == s_half_eff - 2 || d_perp == cur_half_w - 2)) {
+                fb_row[px] = face_mid;
+            } else if (has_groove &&
+                       ((abs_s == groove_s && abs_d <= groove_d) ||
+                        (abs_d == groove_d && abs_s <= groove_s))) {
+                fb_row[px] = (s_pix == -groove_s || d_perp == -groove_d)
+                    ? face_lo : face_hi;
             } else {
                 uint32_t h = (uint32_t)(px * 73 + py * 139 + (px ^ py) * 19);
                 if (tier == 0 && (h & 63) == 0) {
                     fb_row[px] = rt->plaque_lo;
+                } else if (cur_half_w >= 6 &&
+                           (((s_pix * MIN_PLAQUE_HALF_L) / s_half_eff) & 7) == 0 &&
+                           (((d_perp * MIN_PLAQUE_HALF_W) / cur_half_w) & 3) == 0) {
+                    fb_row[px] = face_mid;
                 } else {
                     fb_row[px] = face_base;
                 }
@@ -1269,6 +1290,167 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
                 int rx = belt_cx + (screw_s[si] * sin_fp + screw_d[di] * MIN_COS_FP) / 1024;
                 int ry = MIN_BELT_CY + (screw_s[si] * MIN_COS_FP - screw_d[di] * sin_fp) / 1024;
                 draw_screw(fb_data, stride, rt, rx, ry);
+            }
+        }
+    }
+}
+
+static void draw_plaque_swivel_bearings(uint8_t *fb_data, int stride,
+                                        const ResolvedTheme *rt, int sin_fp,
+                                        int belt_cx, uint8_t old_glyph,
+                                        uint8_t new_glyph, int anim_p) {
+    bool flipping = (anim_p < 1000 && old_glyph != new_glyph);
+    int flip_dir = (sin_fp >= 0) ? 1 : -1;
+    int collar_phase = 0;
+    int pin_d = 0;
+
+    if (flipping) {
+        int eased = ease_in_out_quad(anim_p);
+        int32_t angle = (eased * (TRIG_MAX_ANGLE / 2)) / 1000;
+        int32_t sin_val = sin_lookup(angle);
+        bool second_half = (eased >= 500);
+        collar_phase = (eased * 14 * flip_dir) / 1000;
+        // Front index mark orbits 0 -> +5*flip_dir (0..90 deg);
+        // opposite back mark emerges from -5*flip_dir -> 0 (90..180 deg).
+        int pin_sign = second_half ? -flip_dir : flip_dir;
+        pin_d = (5 * sin_val * pin_sign) / TRIG_MAX_RATIO;
+    }
+
+    const int signs[2] = { -1, 1 };
+    for (int end = 0; end < 2; end++) {
+        int sign = signs[end];
+        int s_mid = sign * 46;
+        int cx = belt_cx + (s_mid * sin_fp) / 1024;
+        int cy = MIN_BELT_CY + (s_mid * MIN_COS_FP) / 1024;
+
+        int y0 = cy - 10;
+        int y1 = cy + 10;
+        int x0 = cx - 14;
+        int x1 = cx + 14;
+        if (y0 < 0) y0 = 0;
+        if (y1 >= SCREEN_H) y1 = SCREEN_H - 1;
+        if (x0 < 0) x0 = 0;
+        if (x1 >= SCREEN_W) x1 = SCREEN_W - 1;
+
+        for (int py = y0; py <= y1; py++) {
+            int dy = py - MIN_BELT_CY;
+            uint8_t *fb_row = fb_data + py * stride;
+            for (int px = x0; px <= x1; px++) {
+                int dx = px - belt_cx;
+                int s_pix = belt_s_coord(dx, dy, sin_fp);
+                int s_out = s_pix * sign;
+                if (s_out < MIN_PLAQUE_HALF_L || s_out > 52) continue;
+
+                int d_perp = belt_d_coord(dx, dy, sin_fp);
+                int abs_d = d_perp < 0 ? -d_perp : d_perp;
+                if (abs_d > 9) continue;
+
+                // 1. Plaque-side steel spindle boss where shaft enters the metal plate
+                if (s_out == MIN_PLAQUE_HALF_L) {
+                    if (!flipping && abs_d <= 3) {
+                        if (abs_d == 3) {
+                            fb_row[px] = GColorBlackARGB8;
+                        } else if (d_perp < 0) {
+                            fb_row[px] = rt->plaque_hi;
+                        } else if (d_perp == 0) {
+                            fb_row[px] = rt->mech_hi;
+                        } else {
+                            fb_row[px] = rt->mech;
+                        }
+                    }
+                    continue;
+                }
+
+                // 2. Inner exposed cylindrical steel spindle neck (clear visual gap)
+                if (s_out <= 41) {
+                    if (abs_d > 3) continue;
+                    if (abs_d >= 2) {
+                        fb_row[px] = GColorBlackARGB8;
+                    } else if (d_perp == -1) {
+                        fb_row[px] = rt->plaque_hi;
+                    } else if (d_perp == 0) {
+                        fb_row[px] = rt->mech_hi;
+                    } else {
+                        fb_row[px] = rt->mech;
+                    }
+                    continue;
+                }
+
+                // 3. 4px-tall rotating knurled swivel collar with 2px orbiting ruby index stripe
+                if (s_out <= 45) {
+                    if (abs_d > 6) continue;
+                    if (abs_d == 6) {
+                        fb_row[px] = GColorBlackARGB8;
+                    } else if (s_out == 42) {
+                        // Top cylindrical bevel of collar
+                        fb_row[px] = (d_perp <= -1) ? rt->plaque_hi :
+                                     (d_perp <= 2)  ? rt->mech_hi : rt->mech;
+                    } else if (s_out == 45) {
+                        // Bottom cylindrical shadow rim of collar
+                        fb_row[px] = (d_perp <= -2) ? rt->mech : rt->mech_lo;
+                    } else {
+                        // 2px knurled center band (s_out == 43..44)
+                        if (d_perp == pin_d) {
+                            fb_row[px] = rt->accent;
+                        } else if (((d_perp - collar_phase) & 1) != 0) {
+                            fb_row[px] = GColorBlackARGB8;
+                        } else {
+                            fb_row[px] = (d_perp <= 0) ? rt->plaque_hi : rt->mech_hi;
+                        }
+                    }
+                    continue;
+                }
+
+                // 4. Outer spindle journal + U-shaped pivot yoke cheeks cradling the collar
+                if (s_out <= 48) {
+                    if (abs_d <= 2) {
+                        if (abs_d == 2) {
+                            fb_row[px] = GColorBlackARGB8;
+                        } else if (d_perp == -1) {
+                            fb_row[px] = rt->plaque_hi;
+                        } else if (d_perp == 0) {
+                            fb_row[px] = rt->mech_hi;
+                        } else {
+                            fb_row[px] = rt->mech;
+                        }
+                    } else if (abs_d == 3) {
+                        // Dark rotational clearance recess between shaft and U-yoke
+                        fb_row[px] = GColorBlackARGB8;
+                    } else if (abs_d == 9 || abs_d == 4) {
+                        // Crisp black outer silhouette & inner bore wall
+                        fb_row[px] = GColorBlackARGB8;
+                    } else if (s_out == 46) {
+                        // Bright chamfered tip of U-yoke arms
+                        fb_row[px] = (d_perp < 0) ? rt->plaque_hi : rt->mech_hi;
+                    } else if (abs_d == 5) {
+                        fb_row[px] = (d_perp < 0) ? rt->mech_hi : rt->mech;
+                    } else if (abs_d == 6 || abs_d == 7) {
+                        fb_row[px] = rt->mech;
+                    } else {
+                        fb_row[px] = (d_perp < 0) ? rt->mech : rt->mech_lo;
+                    }
+                    continue;
+                }
+
+                // 5. U-yoke crossbar cap anchored to bridge with ruby thrust jewel
+                if (s_out == 52 || abs_d == 9) {
+                    fb_row[px] = GColorBlackARGB8;
+                } else if (s_out == 49) {
+                    fb_row[px] = (d_perp <= 2) ? rt->mech_hi : rt->mech;
+                } else if (s_out == 50) {
+                    if (d_perp == 0) {
+                        fb_row[px] = rt->accent;
+                    } else if (abs_d == 1) {
+                        fb_row[px] = rt->accent_dim;
+                    } else if (abs_d == 6) {
+                        fb_row[px] = rt->plaque_hi;
+                    } else {
+                        fb_row[px] = (d_perp < -3) ? rt->mech_hi :
+                                     (d_perp > 4)  ? rt->mech_lo : rt->mech;
+                    }
+                } else {
+                    fb_row[px] = (d_perp == 0) ? rt->accent_dim : rt->mech_lo;
+                }
             }
         }
     }
@@ -1480,8 +1662,8 @@ static void draw_minute_treads(uint8_t *fb_data, int stride,
                         state->prev_min_slots[3], state->min_slots[3],
                         state->min_anim_p[3]);
 
-    // 5. Centered interlocking roller bearings at head and tail of all 4 tracks
-    for (int i = 0; i < 4; i++) {
+    // 5. Centered interlocking roller bearings at head and tail of the 3 paper belts
+    for (int i = 0; i < 3; i++) {
         int ts = -(MIN_HALF_L + 6);
         int tx = belt_cx[i] + (ts * sin_fp) / 1024;
         int ty = MIN_BELT_CY + (ts * MIN_COS_FP) / 1024;
@@ -1492,6 +1674,11 @@ static void draw_minute_treads(uint8_t *fb_data, int stride,
         int by = MIN_BELT_CY + (bs * MIN_COS_FP) / 1024;
         draw_roller_bearing(fb_data, stride, rt, bx, by);
     }
+
+    // 5b. Top & bottom U-yoke swivel spindle bearings with rotating knurled collars for "分" plaque
+    draw_plaque_swivel_bearings(fb_data, stride, rt, sin_fp, belt_cx[3],
+                                state->prev_min_slots[3], state->min_slots[3],
+                                state->min_anim_p[3]);
 
     // 6. Anchored left/right pointer brackets with red "▶" and "◀" (always clearly visible)
     draw_pointer_brackets(fb_data, stride, rt);
