@@ -2,5 +2,6 @@ build/
 node_modules/
 tools/fonts/
 tools/preview_*.png
+tools/preview_*.wav
 .lock-waf*
 

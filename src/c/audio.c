@@ -1,0 +1,196 @@
+#include "audio.h"
+#include <pebble.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    uint8_t *data;
+    uint32_t size;
+} PcmClip;
+
+static PcmClip s_tread_clip;
+static PcmClip s_gear_clip;
+static PcmClip s_flip_clip;
+
+#ifdef SPEAKER_MAX_TRACKS
+static SpeakerSample s_tread_sample;
+static SpeakerSample s_gear_sample;
+static SpeakerSample s_flip_sample;
+
+static SpeakerNote s_tread_notes[3];
+static SpeakerNote s_gear_notes[3];
+static SpeakerNote s_flip_notes[1];
+
+static SpeakerTrack s_tracks[3];
+#endif
+
+static bool load_pcm_clip(uint32_t res_id, PcmClip *clip) {
+    ResHandle rh = resource_get_handle(res_id);
+    size_t sz = resource_size(rh);
+    if (sz == 0) {
+        APP_LOG(APP_LOG_LEVEL_ERROR, "Audio resource %lu is empty", (unsigned long)res_id);
+        return false;
+    }
+    clip->data = malloc(sz);
+    if (!clip->data) {
+        APP_LOG(APP_LOG_LEVEL_ERROR, "Failed to alloc %zu bytes for audio", sz);
+        return false;
+    }
+    resource_load(rh, clip->data, sz);
+    clip->size = (uint32_t)sz;
+    return true;
+}
+
+bool audio_init(void) {
+    bool ok = true;
+    ok &= load_pcm_clip(RESOURCE_ID_SFX_TREAD, &s_tread_clip);
+    ok &= load_pcm_clip(RESOURCE_ID_SFX_GEAR, &s_gear_clip);
+    ok &= load_pcm_clip(RESOURCE_ID_SFX_FLIP, &s_flip_clip);
+    return ok;
+}
+
+void audio_stop(void) {
+#ifdef SPEAKER_MAX_TRACKS
+    speaker_stop();
+#endif
+}
+
+void audio_deinit(void) {
+    audio_stop();
+    free(s_tread_clip.data);
+    free(s_gear_clip.data);
+    free(s_flip_clip.data);
+    memset(&s_tread_clip, 0, sizeof(s_tread_clip));
+    memset(&s_gear_clip, 0, sizeof(s_gear_clip));
+    memset(&s_flip_clip, 0, sizeof(s_flip_clip));
+}
+
+#ifdef SPEAKER_MAX_TRACKS
+static uint32_t build_loop_envelope(SpeakerNote notes[3], uint16_t dur_ms,
+                                    uint8_t vel_start, uint8_t vel_mid, uint8_t vel_end) {
+    if (dur_ms > 10000) dur_ms = 10000;
+    if (dur_ms < 120) {
+        notes[0] = (SpeakerNote){
+            .midi_note = 60,
+            .waveform = SpeakerWaveformSine,
+            .duration_ms = dur_ms,
+            .velocity = vel_mid,
+            .reserved = 0,
+        };
+        return 1;
+    }
+
+    uint16_t d_start = (uint16_t)((dur_ms * 20U) / 100U);
+    uint16_t d_mid   = (uint16_t)((dur_ms * 60U) / 100U);
+    uint16_t d_end   = (uint16_t)(dur_ms - d_start - d_mid);
+
+    notes[0] = (SpeakerNote){
+        .midi_note = 60,
+        .waveform = SpeakerWaveformSine,
+        .duration_ms = d_start,
+        .velocity = vel_start,
+        .reserved = 0,
+    };
+    notes[1] = (SpeakerNote){
+        .midi_note = 60,
+        .waveform = SpeakerWaveformSine,
+        .duration_ms = d_mid,
+        .velocity = vel_mid,
+        .reserved = 0,
+    };
+    // Slight 1-semitone wind-down as the mechanism settles into its detent
+    notes[2] = (SpeakerNote){
+        .midi_note = 59,
+        .waveform = SpeakerWaveformSine,
+        .duration_ms = d_end,
+        .velocity = vel_end,
+        .reserved = 0,
+    };
+    return 3;
+}
+#endif
+
+void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms, uint8_t volume) {
+#ifdef SPEAKER_MAX_TRACKS
+    if (volume == 0 || speaker_is_muted()) {
+        return;
+    }
+    if (volume > 100) {
+        volume = 100;
+    }
+    if (tread_ms == 0 && gear_ms == 0 && flip_ms == 0) {
+        return;
+    }
+
+    speaker_stop();
+
+    uint32_t num_tracks = 0;
+
+    if (tread_ms > 0 && s_tread_clip.data && s_tread_clip.size > 0) {
+        s_tread_sample = (SpeakerSample){
+            .data = s_tread_clip.data,
+            .num_bytes = s_tread_clip.size,
+            .format = SpeakerPcmFormat_8kHz_8bit,
+            .base_midi_note = 60,
+            .loop = true,
+        };
+        uint32_t n = build_loop_envelope(s_tread_notes, tread_ms, 58, 76, 46);
+        s_tracks[num_tracks++] = (SpeakerTrack){
+            .notes = s_tread_notes,
+            .num_notes = n,
+            .sample = &s_tread_sample,
+        };
+    }
+
+    if (gear_ms > 0 && s_gear_clip.data && s_gear_clip.size > 0) {
+        s_gear_sample = (SpeakerSample){
+            .data = s_gear_clip.data,
+            .num_bytes = s_gear_clip.size,
+            .format = SpeakerPcmFormat_8kHz_8bit,
+            .base_midi_note = 60,
+            .loop = true,
+        };
+        uint32_t n = build_loop_envelope(s_gear_notes, gear_ms, 44, 58, 36);
+        s_tracks[num_tracks++] = (SpeakerTrack){
+            .notes = s_gear_notes,
+            .num_notes = n,
+            .sample = &s_gear_sample,
+        };
+    }
+
+    if (flip_ms > 0 && s_flip_clip.data && s_flip_clip.size > 0) {
+        uint16_t clamped_flip = flip_ms > 10000 ? 10000 : flip_ms;
+        // 480ms metal plaque flip plays 2 semitones deeper (~471ms natural length);
+        // 420ms washi cube flip plays at unshifted base pitch (420ms).
+        uint8_t flip_note = (clamped_flip >= 460) ? 58 : 60;
+        s_flip_sample = (SpeakerSample){
+            .data = s_flip_clip.data,
+            .num_bytes = s_flip_clip.size,
+            .format = SpeakerPcmFormat_8kHz_8bit,
+            .base_midi_note = 60,
+            .loop = false,
+        };
+        s_flip_notes[0] = (SpeakerNote){
+            .midi_note = flip_note,
+            .waveform = SpeakerWaveformSine,
+            .duration_ms = clamped_flip,
+            .velocity = 84,
+            .reserved = 0,
+        };
+        s_tracks[num_tracks++] = (SpeakerTrack){
+            .notes = s_flip_notes,
+            .num_notes = 1,
+            .sample = &s_flip_sample,
+        };
+    }
+
+    if (num_tracks > 0) {
+        speaker_play_tracks(s_tracks, num_tracks, volume);
+    }
+#else
+    (void)tread_ms;
+    (void)gear_ms;
+    (void)flip_ms;
+    (void)volume;
+#endif
+}

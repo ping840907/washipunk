@@ -45,7 +45,13 @@
       "KEY_MINUTE_PAD_ZERO": 15,
       "KEY_MIN_SLOPE_REVERSE": 16,
       "KEY_USE_ARABIC": 17,
-      "KEY_MIN_ZHENG_BAN": 18
+      "KEY_MIN_ZHENG_BAN": 18,
+      "KEY_MIN_KE": 19,
+      "KEY_SOUND_MUTED": 20,
+      "KEY_SOUND_VOLUME": 21,
+      "KEY_QUIET_HOURS_ENABLED": 22,
+      "KEY_QUIET_START_HOUR": 23,
+      "KEY_QUIET_END_HOUR": 24
     },
     "resources": {
       "media": [
@@ -68,6 +74,21 @@
           "type": "raw",
           "name": "GLYPH_ATLAS_DATE",
           "file": "data/date_atlas.bin"
+        },
+        {
+          "type": "raw",
+          "name": "SFX_TREAD",
+          "file": "data/sfx_tread.bin"
+        },
+        {
+          "type": "raw",
+          "name": "SFX_GEAR",
+          "file": "data/sfx_gear.bin"
+        },
+        {
+          "type": "raw",
+          "name": "SFX_FLIP",
+          "file": "data/sfx_flip.bin"
         }
       ]
     }

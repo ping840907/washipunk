@@ -140,7 +140,8 @@ void format_weekday_glyphs(int tm_wday, uint8_t out[2]) {
 }
 
 int format_minute_glyphs(int minute, bool uppercase, bool use_nian_sa,
-                         bool pad_zero, bool use_arabic, bool min_zheng_ban, uint8_t out[4]) {
+                         bool pad_zero, bool use_arabic, bool min_zheng_ban,
+                         bool min_ke, uint8_t out[4]) {
     for (int i = 0; i < 4; i++) out[i] = GLYPH_NONE;
 
     int m = minute % 60;
@@ -155,6 +156,13 @@ int format_minute_glyphs(int minute, bool uppercase, bool use_nian_sa,
             out[0] = MIN_BAN;
             return 1;
         }
+    }
+
+    if (min_ke && (m == 15 || m == 45)) {
+        int q = (m == 15) ? 1 : 3;
+        out[0] = use_arabic ? min_arabic(q) : min_digit(q, uppercase);
+        out[1] = MIN_KE;
+        return 2;
     }
 
     if (use_arabic) {

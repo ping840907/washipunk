@@ -3,6 +3,7 @@
 #include "settings.h"
 #include "time_format.h"
 #include "render.h"
+#include "audio.h"
 #include "glyph_atlas.h"
 
 #define ANIM_STEP_MS 33
@@ -19,10 +20,10 @@ static int s_week_anim_dur = 380;
 
 static void fill_minute_slots(int minute, bool uppercase, bool use_nian_sa,
                               bool pad_zero, bool use_arabic, bool min_zheng_ban,
-                              uint8_t out_slots[4]) {
+                              bool min_ke, uint8_t out_slots[4]) {
     uint8_t tmp[4];
     int len = format_minute_glyphs(minute, uppercase, use_nian_sa, pad_zero,
-                                   use_arabic, min_zheng_ban, tmp);
+                                   use_arabic, min_zheng_ban, min_ke, tmp);
     int offset = 4 - len;
     for (int i = 0; i < 4; i++) {
         out_slots[i] = (i < offset) ? GLYPH_NONE : tmp[i - offset];
@@ -46,7 +47,7 @@ static void compute_target_state(struct tm *t, WatchDisplayState *dst) {
     dst->min_zheng_ban = s_settings.min_zheng_ban;
     fill_minute_slots(t->tm_min, dst->min_uppercase, dst->use_nian_sa,
                       dst->min_pad_zero, dst->use_arabic, dst->min_zheng_ban,
-                      dst->min_slots);
+                      s_settings.min_ke, dst->min_slots);
 
     int month = t->tm_mon + 1;
     int day = t->tm_mday;
@@ -141,6 +142,15 @@ static void stop_anim_timer(void) {
     }
 }
 
+static bool is_in_quiet_hours(int hour, bool enabled, uint8_t start_hour, uint8_t end_hour) {
+    if (!enabled) return false;
+    if (start_hour == end_hour) return true;
+    if (start_hour < end_hour) {
+        return (hour >= start_hour && hour < end_hour);
+    }
+    return (hour >= start_hour || hour < end_hour);
+}
+
 static void refresh_time(struct tm *t, bool animate) {
     if (!t) return;
 
@@ -160,9 +170,13 @@ static void refresh_time(struct tm *t, bool animate) {
     bool date_changed = (memcmp(s_state.date, next_st.date, sizeof(s_state.date)) != 0);
 
     if (animate && s_settings.animation_enabled) {
+        uint16_t tread_ms = 0;
+        uint16_t flip_ms = 0;
+
         if (hour_changed) {
             memcpy(next_st.prev_hour, s_state.hour, sizeof(s_state.hour));
             next_st.hour_anim_p = 0;
+            if (ANIM_DURATION_MS > flip_ms) flip_ms = ANIM_DURATION_MS;
         }
         int wsteps = render_week_belt_steps(s_state.week[1], next_st.week[1]);
         if (wsteps > 0) {
@@ -171,6 +185,7 @@ static void refresh_time(struct tm *t, bool animate) {
             s_week_anim_dur = wdur;
             memcpy(next_st.prev_week, s_state.week, sizeof(s_state.week));
             next_st.week_anim_p = 0;
+            if ((uint16_t)wdur > tread_ms) tread_ms = (uint16_t)wdur;
         } else {
             memcpy(next_st.prev_week, next_st.week, sizeof(next_st.week));
             next_st.week_anim_p = 1000;
@@ -178,6 +193,7 @@ static void refresh_time(struct tm *t, bool animate) {
         if (date_changed) {
             memcpy(next_st.prev_date, s_state.date, sizeof(s_state.date));
             next_st.date_anim_p = 0;
+            if (ANIM_DURATION_MS > flip_ms) flip_ms = ANIM_DURATION_MS;
         }
 
         for (int i = 0; i < 3; i++) {
@@ -191,6 +207,7 @@ static void refresh_time(struct tm *t, bool animate) {
                 s_min_anim_dur[i] = dur;
                 next_st.prev_min_slots[i] = s_state.min_slots[i];
                 next_st.min_anim_p[i] = 0;
+                if ((uint16_t)dur > tread_ms) tread_ms = (uint16_t)dur;
             } else {
                 next_st.prev_min_slots[i] = next_st.min_slots[i];
                 next_st.min_anim_p[i] = 1000;
@@ -200,6 +217,7 @@ static void refresh_time(struct tm *t, bool animate) {
             s_min_anim_dur[3] = 480;
             next_st.prev_min_slots[3] = s_state.min_slots[3];
             next_st.min_anim_p[3] = 0;
+            if (480 > flip_ms) flip_ms = 480;
         } else {
             next_st.prev_min_slots[3] = next_st.min_slots[3];
             next_st.min_anim_p[3] = 1000;
@@ -209,12 +227,19 @@ static void refresh_time(struct tm *t, bool animate) {
         if (any_anim_active(&s_state)) {
             stop_anim_timer();
             s_anim_timer = app_timer_register(ANIM_STEP_MS, anim_timer_cb, NULL);
+            bool quiet = is_in_quiet_hours(t->tm_hour, s_settings.quiet_hours_enabled,
+                                           s_settings.quiet_start_hour, s_settings.quiet_end_hour);
+            if (!s_settings.sound_muted && !quiet && s_settings.sound_volume > 0) {
+                uint16_t gear_ms = (tread_ms > flip_ms) ? tread_ms : flip_ms;
+                audio_play_anim(tread_ms, gear_ms, flip_ms, s_settings.sound_volume);
+            }
         }
     } else {
         s_state = next_st;
         settle_previous_state(&s_state);
         settle_all_anims(&s_state);
         stop_anim_timer();
+        audio_stop();
     }
 
     layer_mark_dirty(s_canvas_layer);
@@ -249,6 +274,7 @@ static void window_load(Window *window) {
 
 static void window_unload(Window *window) {
     stop_anim_timer();
+    audio_stop();
     if (s_canvas_layer) {
         layer_destroy(s_canvas_layer);
         s_canvas_layer = NULL;
@@ -259,6 +285,9 @@ static void init(void) {
     memset(&s_state, 0, sizeof(s_state));
     if (!render_init()) {
         APP_LOG(APP_LOG_LEVEL_ERROR, "Render init failed");
+    }
+    if (!audio_init()) {
+        APP_LOG(APP_LOG_LEVEL_ERROR, "Audio init failed");
     }
     settings_init(&s_settings, on_settings_changed);
 
@@ -277,6 +306,7 @@ static void deinit(void) {
     tick_timer_service_unsubscribe();
     stop_anim_timer();
     settings_deinit();
+    audio_deinit();
     render_deinit();
     if (s_window) {
         window_destroy(s_window);

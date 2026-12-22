@@ -12,9 +12,15 @@ typedef struct {
     bool month_uppercase;
     bool day_uppercase;
     bool animation_enabled;
+    bool sound_muted;
+    uint8_t sound_volume;
+    bool quiet_hours_enabled;
+    uint8_t quiet_start_hour;
+    uint8_t quiet_end_hour;
     bool min_slope_reverse;
     bool use_arabic;
     bool min_zheng_ban;
+    bool min_ke;
 
     GColor color_chassis_bg;
     GColor color_mech;

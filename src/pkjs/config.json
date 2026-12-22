@@ -142,6 +142,13 @@
         "label": "整點／半點顯示「整」「半」",
         "description": "於整點（:00）與半點（:30）將分字銘牌翻轉為「整」或「半」。",
         "defaultValue": true
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_MIN_KE",
+        "label": "一刻／三刻顯示「一刻」「三刻」",
+        "description": "於 15 分（:15）與 45 分（:45）將分字銘牌翻轉為「刻」，顯示為「一刻／三刻」（大寫為「壹刻／參刻」，阿拉伯數字為「1刻／3刻」）。",
+        "defaultValue": false
       }
     ]
   },
@@ -184,6 +191,57 @@
         "messageKey": "KEY_ANIMATION_ENABLED",
         "label": "啟用翻轉與履帶動畫",
         "defaultValue": true
+      }
+    ]
+  },
+  {
+    "type": "section",
+    "items": [
+      {
+        "type": "heading",
+        "defaultValue": "音效設定"
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_SOUND_MUTED",
+        "label": "靜音（關閉機械音效）",
+        "description": "開啟後完全關閉履帶、齒輪與字牌翻動音效（系統靜音或勿擾模式亦會自動靜音）。",
+        "defaultValue": false
+      },
+      {
+        "type": "slider",
+        "messageKey": "KEY_SOUND_VOLUME",
+        "label": "音效音量",
+        "description": "調整機械音效播放音量（5%～100%，預設 45%）。",
+        "defaultValue": 45,
+        "min": 5,
+        "max": 100,
+        "step": 5
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_QUIET_HOURS_ENABLED",
+        "label": "啟用安靜時段",
+        "description": "在指定時段內自動靜音（支援跨午夜，例如 23 時至 7 時）。",
+        "defaultValue": false
+      },
+      {
+        "type": "slider",
+        "messageKey": "KEY_QUIET_START_HOUR",
+        "label": "安靜時段開始（時，24 小時制）",
+        "defaultValue": 23,
+        "min": 0,
+        "max": 23,
+        "step": 1
+      },
+      {
+        "type": "slider",
+        "messageKey": "KEY_QUIET_END_HOUR",
+        "label": "安靜時段結束（時，24 小時制）",
+        "defaultValue": 7,
+        "min": 0,
+        "max": 23,
+        "step": 1
       }
     ]
   },

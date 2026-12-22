@@ -69,7 +69,7 @@ typedef enum {
 #define MIN_GLYPH_H 32
 #define MIN_GLYPH_STRIDE 8
 #define MIN_GLYPH_BYTES 256
-#define MIN_GLYPH_COUNT 37
+#define MIN_GLYPH_COUNT 38
 
 typedef enum {
     MIN_L0 = 0,
@@ -88,27 +88,28 @@ typedef enum {
     MIN_FEN = 13,
     MIN_ZHENG = 14,
     MIN_BAN = 15,
-    MIN_U0 = 16,
-    MIN_U1 = 17,
-    MIN_U2 = 18,
-    MIN_U3 = 19,
-    MIN_U4 = 20,
-    MIN_U5 = 21,
-    MIN_U6 = 22,
-    MIN_U7 = 23,
-    MIN_U8 = 24,
-    MIN_U9 = 25,
-    MIN_U10 = 26,
-    MIN_A0 = 27,
-    MIN_A1 = 28,
-    MIN_A2 = 29,
-    MIN_A3 = 30,
-    MIN_A4 = 31,
-    MIN_A5 = 32,
-    MIN_A6 = 33,
-    MIN_A7 = 34,
-    MIN_A8 = 35,
-    MIN_A9 = 36,
+    MIN_KE = 16,
+    MIN_U0 = 17,
+    MIN_U1 = 18,
+    MIN_U2 = 19,
+    MIN_U3 = 20,
+    MIN_U4 = 21,
+    MIN_U5 = 22,
+    MIN_U6 = 23,
+    MIN_U7 = 24,
+    MIN_U8 = 25,
+    MIN_U9 = 26,
+    MIN_U10 = 27,
+    MIN_A0 = 28,
+    MIN_A1 = 29,
+    MIN_A2 = 30,
+    MIN_A3 = 31,
+    MIN_A4 = 32,
+    MIN_A5 = 33,
+    MIN_A6 = 34,
+    MIN_A7 = 35,
+    MIN_A8 = 36,
+    MIN_A9 = 37,
 } MinGlyphId;
 
 #define DATE_GLYPH_W 22

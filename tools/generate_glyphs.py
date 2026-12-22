@@ -17,7 +17,7 @@ FONT_H = FONT_DIR / "GenRyuMin2TW-H.otf"
 # (id_prefix, filename, glyph_list, width, height, font_path, font_px, rotate_cw_deg, thresholds)
 HOUR_GLYPHS = list("零壹貳參肆伍陸柒捌玖拾時點〇一二三四五六七八九十") + list("0123456789")
 WEEK_GLYPHS = list("週一二三四五六日")
-MIN_GLYPHS = list("〇一二三四五六七八九十廿卅分整半零壹貳參肆伍陸柒捌玖拾") + list("0123456789")
+MIN_GLYPHS = list("〇一二三四五六七八九十廿卅分整半刻零壹貳參肆伍陸柒捌玖拾") + list("0123456789")
 DATE_GLYPHS = list("〇一二三四五六七八九十廿卅零壹貳參肆伍陸柒捌玖拾月日") + list("0123456789")
 
 ATLAS_SPECS = [
@@ -97,6 +97,7 @@ CHAR_NAMES = {
     "分": "FEN",
     "整": "ZHENG",
     "半": "BAN",
+    "刻": "KE",
     "週": "ZHOU",
     "日": "RI",
     "月": "YUE",

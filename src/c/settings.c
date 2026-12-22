@@ -8,6 +8,14 @@ static bool read_bool_or_default(uint32_t key, bool fallback) {
     return persist_exists(key) ? persist_read_bool(key) : fallback;
 }
 
+static uint8_t read_u8_or_default(uint32_t key, uint8_t fallback, uint8_t min_v, uint8_t max_v) {
+    if (!persist_exists(key)) return fallback;
+    int32_t v = persist_read_int(key);
+    if (v < min_v) v = min_v;
+    if (v > max_v) v = max_v;
+    return (uint8_t)v;
+}
+
 static GColor read_color_or_default(uint32_t key, uint32_t default_hex) {
     int32_t hex = persist_exists(key) ? persist_read_int(key) : (int32_t)default_hex;
     return GColorFromHEX(hex);
@@ -18,6 +26,19 @@ static void handle_bool_tuple(DictionaryIterator *iter, uint32_t key, bool *dst,
     if (t) {
         *dst = (t->value->int32 != 0);
         persist_write_bool(key, *dst);
+        *changed = true;
+    }
+}
+
+static void handle_u8_tuple(DictionaryIterator *iter, uint32_t key, uint8_t *dst,
+                            uint8_t min_v, uint8_t max_v, bool *changed) {
+    Tuple *t = dict_find(iter, key);
+    if (t) {
+        int32_t v = t->value->int32;
+        if (v < min_v) v = min_v;
+        if (v > max_v) v = max_v;
+        *dst = (uint8_t)v;
+        persist_write_int(key, v);
         *changed = true;
     }
 }
@@ -48,6 +69,12 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_MIN_SLOPE_REVERSE, &s_settings->min_slope_reverse, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_USE_ARABIC, &s_settings->use_arabic, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_MIN_ZHENG_BAN, &s_settings->min_zheng_ban, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_MIN_KE, &s_settings->min_ke, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_SOUND_MUTED, &s_settings->sound_muted, &changed);
+    handle_u8_tuple(iter, MESSAGE_KEY_KEY_SOUND_VOLUME, &s_settings->sound_volume, 0, 100, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_QUIET_HOURS_ENABLED, &s_settings->quiet_hours_enabled, &changed);
+    handle_u8_tuple(iter, MESSAGE_KEY_KEY_QUIET_START_HOUR, &s_settings->quiet_start_hour, 0, 23, &changed);
+    handle_u8_tuple(iter, MESSAGE_KEY_KEY_QUIET_END_HOUR, &s_settings->quiet_end_hour, 0, 23, &changed);
 
     handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_CHASSIS_BG, &s_settings->color_chassis_bg, &changed);
     handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_MECH, &s_settings->color_mech, &changed);
@@ -80,9 +107,15 @@ void settings_init(WatchSettings *settings, SettingsChangedCallback on_changed) 
     s_settings->month_uppercase = read_bool_or_default(MESSAGE_KEY_KEY_MONTH_UPPERCASE, true);
     s_settings->day_uppercase = read_bool_or_default(MESSAGE_KEY_KEY_DAY_UPPERCASE, false);
     s_settings->animation_enabled = read_bool_or_default(MESSAGE_KEY_KEY_ANIMATION_ENABLED, true);
+    s_settings->sound_muted = read_bool_or_default(MESSAGE_KEY_KEY_SOUND_MUTED, false);
+    s_settings->sound_volume = read_u8_or_default(MESSAGE_KEY_KEY_SOUND_VOLUME, 45, 0, 100);
+    s_settings->quiet_hours_enabled = read_bool_or_default(MESSAGE_KEY_KEY_QUIET_HOURS_ENABLED, false);
+    s_settings->quiet_start_hour = read_u8_or_default(MESSAGE_KEY_KEY_QUIET_START_HOUR, 23, 0, 23);
+    s_settings->quiet_end_hour = read_u8_or_default(MESSAGE_KEY_KEY_QUIET_END_HOUR, 7, 0, 23);
     s_settings->min_slope_reverse = read_bool_or_default(MESSAGE_KEY_KEY_MIN_SLOPE_REVERSE, false);
     s_settings->use_arabic = read_bool_or_default(MESSAGE_KEY_KEY_USE_ARABIC, false);
     s_settings->min_zheng_ban = read_bool_or_default(MESSAGE_KEY_KEY_MIN_ZHENG_BAN, true);
+    s_settings->min_ke = read_bool_or_default(MESSAGE_KEY_KEY_MIN_KE, false);
 
     s_settings->color_chassis_bg = read_color_or_default(MESSAGE_KEY_KEY_COLOR_CHASSIS_BG, 0x000000);
     s_settings->color_mech = read_color_or_default(MESSAGE_KEY_KEY_COLOR_MECH, 0x555555);
@@ -94,7 +127,7 @@ void settings_init(WatchSettings *settings, SettingsChangedCallback on_changed) 
 
     app_message_register_inbox_received(inbox_received_handler);
     app_message_register_inbox_dropped(inbox_dropped_handler);
-    app_message_open(384, 64);
+    app_message_open(512, 64);
 }
 
 void settings_deinit(void) {
