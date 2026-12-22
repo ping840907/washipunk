@@ -54,7 +54,8 @@
       "KEY_QUIET_END_HOUR": 24,
       "KEY_SFX_TREAD_ENABLED": 25,
       "KEY_SFX_GEAR_ENABLED": 26,
-      "KEY_SFX_FLIP_ENABLED": 27
+      "KEY_SFX_FLIP_ENABLED": 27,
+      "KEY_COLOR_TREAD_DIM": 28
     },
     "resources": {
       "media": [

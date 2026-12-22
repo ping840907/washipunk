@@ -55,6 +55,7 @@ typedef struct {
     InkRamp min_ink;
     InkRamp plaque_ink[3]; // per flip angle tier
     InkRamp date_ink[3]; // per tilt tier
+    InkRamp tread_dim_ink; // custom color for exposed non-current tread glyphs
 } ResolvedTheme;
 
 static GlyphAtlas s_hour_atlas;
@@ -171,6 +172,7 @@ static void resolve_theme(const WatchTheme *src, ResolvedTheme *rt) {
     build_ink_ramp(&rt->plaque_ink[0], rt->plaque_base, src->minute_text);
     build_ink_ramp(&rt->plaque_ink[1], rt->plaque_mid,  src->minute_text);
     build_ink_ramp(&rt->plaque_ink[2], rt->plaque_lo,   src->minute_text);
+    build_ink_ramp(&rt->tread_dim_ink, rt->paper[0],    src->tread_dim_text);
 }
 
 // ==================== Easing Helpers ====================
@@ -572,8 +574,9 @@ static void blit_glyph_2bit(uint8_t *fb_data, int stride,
             if (level == 0) continue;
 
             if (dim) {
-                if (level >= 2) {
-                    fb_row[px] = ramp->dim;
+                uint8_t c = ramp->aa[level];
+                if (c != ramp->aa[0]) {
+                    fb_row[px] = c;
                 }
             } else {
                 fb_row[px] = ramp->aa[level];
@@ -737,7 +740,7 @@ static void draw_weekday_tread(uint8_t *fb_data, int stride,
             blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
                             glyph_x, gy, WEEK_GLYPH_H,
                             belt_x0 + 3, belt_y0, belt_x1 - 3, win_y0,
-                            &rt->date_ink[0], true);
+                            &rt->tread_dim_ink, true);
             blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
                             glyph_x, gy, WEEK_GLYPH_H,
                             belt_x0 + 3, win_y0, belt_x1 - 3, win_y1,
@@ -745,7 +748,7 @@ static void draw_weekday_tread(uint8_t *fb_data, int stride,
             blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
                             glyph_x, gy, WEEK_GLYPH_H,
                             belt_x0 + 3, win_y1, belt_x1 - 3, belt_y1,
-                            &rt->date_ink[0], true);
+                            &rt->tread_dim_ink, true);
         }
 
         int sep_y = 15 + base_y;
@@ -962,8 +965,11 @@ static void blit_slanted_belt_glyph(uint8_t *fb_data, int stride,
 
             if (in_aperture) {
                 fb_row[px] = rt->min_ink.aa[level];
-            } else if (level >= 2) {
-                fb_row[px] = rt->min_ink.dim;
+            } else {
+                uint8_t c = rt->tread_dim_ink.aa[level];
+                if (c != rt->tread_dim_ink.aa[0]) {
+                    fb_row[px] = c;
+                }
             }
         }
     }

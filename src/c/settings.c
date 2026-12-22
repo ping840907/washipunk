@@ -85,6 +85,7 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
     handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_HOUR_TEXT, &s_settings->color_hour_text, &changed);
     handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_MINUTE_TEXT, &s_settings->color_minute_text, &changed);
     handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_DATE_TEXT, &s_settings->color_date_text, &changed);
+    handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_TREAD_DIM, &s_settings->color_tread_dim, &changed);
     handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_ACCENT, &s_settings->color_accent, &changed);
 
     if (changed && s_on_changed) {
@@ -129,6 +130,7 @@ void settings_init(WatchSettings *settings, SettingsChangedCallback on_changed) 
     s_settings->color_hour_text = read_color_or_default(MESSAGE_KEY_KEY_COLOR_HOUR_TEXT, 0x000000);
     s_settings->color_minute_text = read_color_or_default(MESSAGE_KEY_KEY_COLOR_MINUTE_TEXT, 0x000000);
     s_settings->color_date_text = read_color_or_default(MESSAGE_KEY_KEY_COLOR_DATE_TEXT, 0x000000);
+    s_settings->color_tread_dim = read_color_or_default(MESSAGE_KEY_KEY_COLOR_TREAD_DIM, 0xAAAAAA);
     s_settings->color_accent = read_color_or_default(MESSAGE_KEY_KEY_COLOR_ACCENT, 0xFF0000);
 
     app_message_register_inbox_received(inbox_received_handler);

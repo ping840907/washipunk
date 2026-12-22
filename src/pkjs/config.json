@@ -60,6 +60,14 @@
       },
       {
         "type": "color",
+        "messageKey": "KEY_COLOR_TREAD_DIM",
+        "defaultValue": "AAAAAA",
+        "label": "履帶非當前文字色（露出字元）",
+        "sunlight": true,
+        "allowGray": true
+      },
+      {
+        "type": "color",
         "messageKey": "KEY_COLOR_ACCENT",
         "defaultValue": "FF0000",
         "label": "點綴色（指針／紅寶石軸承）",

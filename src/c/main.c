@@ -60,6 +60,7 @@ static void compute_target_state(struct tm *t, WatchDisplayState *dst) {
     dst->theme.hour_text = s_settings.color_hour_text.argb;
     dst->theme.minute_text = s_settings.color_minute_text.argb;
     dst->theme.date_text = s_settings.color_date_text.argb;
+    dst->theme.tread_dim_text = s_settings.color_tread_dim.argb;
     dst->theme.accent = s_settings.color_accent.argb;
 }
 

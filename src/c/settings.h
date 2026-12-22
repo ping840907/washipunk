@@ -31,6 +31,7 @@ typedef struct {
     GColor color_hour_text;
     GColor color_minute_text;
     GColor color_date_text;
+    GColor color_tread_dim;
     GColor color_accent;
 } WatchSettings;
 

@@ -10,6 +10,7 @@ typedef struct {
     uint8_t hour_text;
     uint8_t minute_text;
     uint8_t date_text;
+    uint8_t tread_dim_text;
     uint8_t accent;
 } WatchTheme;
 
