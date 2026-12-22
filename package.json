@@ -51,7 +51,10 @@
       "KEY_SOUND_VOLUME": 21,
       "KEY_QUIET_HOURS_ENABLED": 22,
       "KEY_QUIET_START_HOUR": 23,
-      "KEY_QUIET_END_HOUR": 24
+      "KEY_QUIET_END_HOUR": 24,
+      "KEY_SFX_TREAD_ENABLED": 25,
+      "KEY_SFX_GEAR_ENABLED": 26,
+      "KEY_SFX_FLIP_ENABLED": 27
     },
     "resources": {
       "media": [

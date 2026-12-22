@@ -220,6 +220,27 @@
       },
       {
         "type": "toggle",
+        "messageKey": "KEY_SFX_TREAD_ENABLED",
+        "label": "履帶滾動聲",
+        "description": "分鐘與星期和紙履帶捲動時播放輕柔紙帶滾動聲。",
+        "defaultValue": true
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_SFX_GEAR_ENABLED",
+        "label": "機械齒輪聲",
+        "description": "任何履帶捲動或字牌／字塊翻動時皆會播放細微齒輪運轉聲。",
+        "defaultValue": true
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_SFX_FLIP_ENABLED",
+        "label": "字牌／字塊翻動聲",
+        "description": "小時、日期字塊與分／整／半／刻銘牌翻轉時播放翻動與定位聲。",
+        "defaultValue": true
+      },
+      {
+        "type": "toggle",
         "messageKey": "KEY_QUIET_HOURS_ENABLED",
         "label": "啟用安靜時段",
         "description": "在指定時段內自動靜音（支援跨午夜，例如 23 時至 7 時）。",

@@ -230,8 +230,14 @@ static void refresh_time(struct tm *t, bool animate) {
             bool quiet = is_in_quiet_hours(t->tm_hour, s_settings.quiet_hours_enabled,
                                            s_settings.quiet_start_hour, s_settings.quiet_end_hour);
             if (!s_settings.sound_muted && !quiet && s_settings.sound_volume > 0) {
-                uint16_t gear_ms = (tread_ms > flip_ms) ? tread_ms : flip_ms;
-                audio_play_anim(tread_ms, gear_ms, flip_ms, s_settings.sound_volume);
+                uint16_t raw_gear_ms = (tread_ms > flip_ms) ? tread_ms : flip_ms;
+                uint16_t play_tread_ms = s_settings.sfx_tread_enabled ? tread_ms : 0;
+                uint16_t play_gear_ms  = s_settings.sfx_gear_enabled  ? raw_gear_ms : 0;
+                uint16_t play_flip_ms  = s_settings.sfx_flip_enabled  ? flip_ms : 0;
+                if (play_tread_ms > 0 || play_gear_ms > 0 || play_flip_ms > 0) {
+                    audio_play_anim(play_tread_ms, play_gear_ms, play_flip_ms,
+                                    s_settings.sound_volume);
+                }
             }
         }
     } else {

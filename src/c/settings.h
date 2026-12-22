@@ -14,6 +14,9 @@ typedef struct {
     bool animation_enabled;
     bool sound_muted;
     uint8_t sound_volume;
+    bool sfx_tread_enabled;
+    bool sfx_gear_enabled;
+    bool sfx_flip_enabled;
     bool quiet_hours_enabled;
     uint8_t quiet_start_hour;
     uint8_t quiet_end_hour;

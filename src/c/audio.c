@@ -108,6 +108,13 @@ static uint32_t build_loop_envelope(SpeakerNote notes[3], uint16_t dur_ms,
     };
     return 3;
 }
+static uint8_t scale_vel(uint8_t base_vel, uint32_t active_tracks) {
+    uint32_t pct = (active_tracks <= 1) ? 100U : ((active_tracks == 2) ? 88U : 78U);
+    uint32_t v = (base_vel * pct + 50U) / 100U;
+    if (v < 1U) v = 1U;
+    if (v > 127U) v = 127U;
+    return (uint8_t)v;
+}
 #endif
 
 void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms, uint8_t volume) {
@@ -118,7 +125,12 @@ void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms, uint
     if (volume > 100) {
         volume = 100;
     }
-    if (tread_ms == 0 && gear_ms == 0 && flip_ms == 0) {
+
+    bool use_tread = (tread_ms > 0 && s_tread_clip.data && s_tread_clip.size > 0);
+    bool use_gear  = (gear_ms  > 0 && s_gear_clip.data  && s_gear_clip.size  > 0);
+    bool use_flip  = (flip_ms  > 0 && s_flip_clip.data  && s_flip_clip.size  > 0);
+    uint32_t active_tracks = (uint32_t)use_tread + (uint32_t)use_gear + (uint32_t)use_flip;
+    if (active_tracks == 0) {
         return;
     }
 
@@ -126,7 +138,7 @@ void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms, uint
 
     uint32_t num_tracks = 0;
 
-    if (tread_ms > 0 && s_tread_clip.data && s_tread_clip.size > 0) {
+    if (use_tread) {
         s_tread_sample = (SpeakerSample){
             .data = s_tread_clip.data,
             .num_bytes = s_tread_clip.size,
@@ -134,7 +146,11 @@ void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms, uint
             .base_midi_note = 60,
             .loop = true,
         };
-        uint32_t n = build_loop_envelope(s_tread_notes, tread_ms, 58, 76, 46);
+        uint32_t n = build_loop_envelope(
+            s_tread_notes, tread_ms,
+            scale_vel(54, active_tracks),
+            scale_vel(72, active_tracks),
+            scale_vel(44, active_tracks));
         s_tracks[num_tracks++] = (SpeakerTrack){
             .notes = s_tread_notes,
             .num_notes = n,
@@ -142,7 +158,7 @@ void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms, uint
         };
     }
 
-    if (gear_ms > 0 && s_gear_clip.data && s_gear_clip.size > 0) {
+    if (use_gear) {
         s_gear_sample = (SpeakerSample){
             .data = s_gear_clip.data,
             .num_bytes = s_gear_clip.size,
@@ -150,7 +166,11 @@ void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms, uint
             .base_midi_note = 60,
             .loop = true,
         };
-        uint32_t n = build_loop_envelope(s_gear_notes, gear_ms, 44, 58, 36);
+        uint32_t n = build_loop_envelope(
+            s_gear_notes, gear_ms,
+            scale_vel(52, active_tracks),
+            scale_vel(68, active_tracks),
+            scale_vel(42, active_tracks));
         s_tracks[num_tracks++] = (SpeakerTrack){
             .notes = s_gear_notes,
             .num_notes = n,
@@ -158,7 +178,7 @@ void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms, uint
         };
     }
 
-    if (flip_ms > 0 && s_flip_clip.data && s_flip_clip.size > 0) {
+    if (use_flip) {
         uint16_t clamped_flip = flip_ms > 10000 ? 10000 : flip_ms;
         // 480ms metal plaque flip plays 2 semitones deeper (~471ms natural length);
         // 420ms washi cube flip plays at unshifted base pitch (420ms).
@@ -174,7 +194,7 @@ void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms, uint
             .midi_note = flip_note,
             .waveform = SpeakerWaveformSine,
             .duration_ms = clamped_flip,
-            .velocity = 84,
+            .velocity = scale_vel(98, active_tracks),
             .reserved = 0,
         };
         s_tracks[num_tracks++] = (SpeakerTrack){
