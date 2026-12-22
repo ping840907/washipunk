@@ -70,7 +70,7 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_USE_ARABIC, &s_settings->use_arabic, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_MIN_ZHENG_BAN, &s_settings->min_zheng_ban, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_MIN_KE, &s_settings->min_ke, &changed);
-    handle_bool_tuple(iter, MESSAGE_KEY_KEY_SOUND_MUTED, &s_settings->sound_muted, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_SOUND_ENABLED, &s_settings->sound_enabled, &changed);
     handle_u8_tuple(iter, MESSAGE_KEY_KEY_SOUND_VOLUME, &s_settings->sound_volume, 0, 100, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_SFX_TREAD_ENABLED, &s_settings->sfx_tread_enabled, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_SFX_GEAR_ENABLED, &s_settings->sfx_gear_enabled, &changed);
@@ -110,7 +110,7 @@ void settings_init(WatchSettings *settings, SettingsChangedCallback on_changed) 
     s_settings->month_uppercase = read_bool_or_default(MESSAGE_KEY_KEY_MONTH_UPPERCASE, true);
     s_settings->day_uppercase = read_bool_or_default(MESSAGE_KEY_KEY_DAY_UPPERCASE, false);
     s_settings->animation_enabled = read_bool_or_default(MESSAGE_KEY_KEY_ANIMATION_ENABLED, true);
-    s_settings->sound_muted = read_bool_or_default(MESSAGE_KEY_KEY_SOUND_MUTED, false);
+    s_settings->sound_enabled = read_bool_or_default(MESSAGE_KEY_KEY_SOUND_ENABLED, true);
     s_settings->sound_volume = read_u8_or_default(MESSAGE_KEY_KEY_SOUND_VOLUME, 45, 0, 100);
     s_settings->sfx_tread_enabled = read_bool_or_default(MESSAGE_KEY_KEY_SFX_TREAD_ENABLED, true);
     s_settings->sfx_gear_enabled = read_bool_or_default(MESSAGE_KEY_KEY_SFX_GEAR_ENABLED, true);

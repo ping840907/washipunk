@@ -47,14 +47,14 @@
       "KEY_USE_ARABIC": 17,
       "KEY_MIN_ZHENG_BAN": 18,
       "KEY_MIN_KE": 19,
-      "KEY_SOUND_MUTED": 20,
       "KEY_SOUND_VOLUME": 21,
       "KEY_QUIET_HOURS_ENABLED": 22,
       "KEY_QUIET_START_HOUR": 23,
       "KEY_QUIET_END_HOUR": 24,
       "KEY_SFX_TREAD_ENABLED": 25,
       "KEY_SFX_GEAR_ENABLED": 26,
-      "KEY_SFX_FLIP_ENABLED": 27
+      "KEY_SFX_FLIP_ENABLED": 27,
+      "KEY_SOUND_ENABLED": 28
     },
     "resources": {
       "media": [

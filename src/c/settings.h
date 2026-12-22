@@ -12,7 +12,7 @@ typedef struct {
     bool month_uppercase;
     bool day_uppercase;
     bool animation_enabled;
-    bool sound_muted;
+    bool sound_enabled;
     uint8_t sound_volume;
     bool sfx_tread_enabled;
     bool sfx_gear_enabled;

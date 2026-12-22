@@ -229,7 +229,7 @@ static void refresh_time(struct tm *t, bool animate) {
             s_anim_timer = app_timer_register(ANIM_STEP_MS, anim_timer_cb, NULL);
             bool quiet = is_in_quiet_hours(t->tm_hour, s_settings.quiet_hours_enabled,
                                            s_settings.quiet_start_hour, s_settings.quiet_end_hour);
-            if (!s_settings.sound_muted && !quiet && s_settings.sound_volume > 0) {
+            if (s_settings.sound_enabled && !quiet && s_settings.sound_volume > 0) {
                 uint16_t raw_gear_ms = (tread_ms > flip_ms) ? tread_ms : flip_ms;
                 uint16_t play_tread_ms = s_settings.sfx_tread_enabled ? tread_ms : 0;
                 uint16_t play_gear_ms  = s_settings.sfx_gear_enabled  ? raw_gear_ms : 0;

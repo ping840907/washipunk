@@ -203,10 +203,10 @@
       },
       {
         "type": "toggle",
-        "messageKey": "KEY_SOUND_MUTED",
-        "label": "靜音（關閉機械音效）",
-        "description": "開啟後完全關閉履帶、齒輪與字牌翻動音效（系統靜音或勿擾模式亦會自動靜音）。",
-        "defaultValue": false
+        "messageKey": "KEY_SOUND_ENABLED",
+        "label": "啟用機械音效",
+        "description": "開啟後播放履帶、齒輪與字牌翻動音效；關閉則完全靜音（系統靜音或勿擾模式亦會自動靜音）。",
+        "defaultValue": true
       },
       {
         "type": "slider",
