@@ -81,23 +81,14 @@
     "items": [
       {
         "type": "heading",
-        "defaultValue": "整體字樣"
+        "defaultValue": "數字字樣"
       },
       {
         "type": "toggle",
         "messageKey": "KEY_USE_ARABIC",
         "label": "使用阿拉伯數字（源流明體）",
-        "description": "開啟後，小時、分鐘與日期數字將改以源流明體阿拉伯數字顯示（關閉為中文數字）。",
+        "description": "關閉時使用中文數字並展開下方中文專用選項；開啟後改以源流明體阿拉伯數字顯示並自動收折。",
         "defaultValue": false
-      }
-    ]
-  },
-  {
-    "type": "section",
-    "items": [
-      {
-        "type": "heading",
-        "defaultValue": "小時區"
       },
       {
         "type": "toggle",
@@ -107,35 +98,8 @@
       },
       {
         "type": "toggle",
-        "messageKey": "KEY_HOUR_USE_DIAN",
-        "label": "小時單位使用「點」（關閉為「時」）",
-        "defaultValue": false
-      },
-      {
-        "type": "toggle",
-        "messageKey": "KEY_HOUR_PAD_ZERO",
-        "label": "小時個位補零（如 零參點／03點）",
-        "defaultValue": false
-      }
-    ]
-  },
-  {
-    "type": "section",
-    "items": [
-      {
-        "type": "heading",
-        "defaultValue": "分鐘區"
-      },
-      {
-        "type": "toggle",
         "messageKey": "KEY_MINUTE_UPPERCASE",
         "label": "分鐘使用大寫（壹貳參）",
-        "defaultValue": false
-      },
-      {
-        "type": "toggle",
-        "messageKey": "KEY_MINUTE_PAD_ZERO",
-        "label": "分鐘個位補零（如 〇五分／05分）",
         "defaultValue": false
       },
       {
@@ -143,29 +107,6 @@
         "messageKey": "KEY_USE_NIAN_SA",
         "label": "分鐘使用「廿」「卅」縮寫",
         "defaultValue": false
-      },
-      {
-        "type": "toggle",
-        "messageKey": "KEY_MIN_ZHENG_BAN",
-        "label": "整點／半點顯示「整」「半」",
-        "description": "於整點（:00）與半點（:30）將分字銘牌翻轉為「整」或「半」。",
-        "defaultValue": true
-      },
-      {
-        "type": "toggle",
-        "messageKey": "KEY_MIN_KE",
-        "label": "一刻／三刻顯示「一刻」「三刻」",
-        "description": "於 15 分（:15）與 45 分（:45）將分字銘牌翻轉為「刻」，顯示為「一刻／三刻」（大寫為「壹刻／參刻」，阿拉伯數字為「1刻／3刻」）。",
-        "defaultValue": false
-      }
-    ]
-  },
-  {
-    "type": "section",
-    "items": [
-      {
-        "type": "heading",
-        "defaultValue": "日期區"
       },
       {
         "type": "toggle",
@@ -186,19 +127,45 @@
     "items": [
       {
         "type": "heading",
-        "defaultValue": "視覺表現"
+        "defaultValue": "時間格式與版面"
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_HOUR_USE_DIAN",
+        "label": "小時單位使用「點」（關閉為「時」）",
+        "defaultValue": false
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_HOUR_PAD_ZERO",
+        "label": "小時個位補零（如 零參點／03點）",
+        "defaultValue": false
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_MINUTE_PAD_ZERO",
+        "label": "分鐘個位補零（如 〇五分／05分）",
+        "defaultValue": false
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_MIN_ZHENG_BAN",
+        "label": "整點／半點顯示「整」「半」",
+        "description": "於整點（:00）與半點（:30）將分字銘牌翻轉為「整」或「半」。",
+        "defaultValue": true
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_MIN_KE",
+        "label": "一刻／三刻顯示「一刻」「三刻」",
+        "description": "於 15 分（:15）與 45 分（:45）將分字銘牌翻轉為「刻」，顯示為「一刻／三刻」（大寫為「壹刻／參刻」，阿拉伯數字為「1刻／3刻」）。",
+        "defaultValue": false
       },
       {
         "type": "toggle",
         "messageKey": "KEY_MIN_SLOPE_REVERSE",
         "label": "分鐘履帶改為右上→左下（／）",
         "defaultValue": false
-      },
-      {
-        "type": "toggle",
-        "messageKey": "KEY_ANIMATION_ENABLED",
-        "label": "啟用翻轉與履帶動畫",
-        "defaultValue": true
       }
     ]
   },
@@ -207,13 +174,20 @@
     "items": [
       {
         "type": "heading",
-        "defaultValue": "音效設定"
+        "defaultValue": "動畫與機械音效"
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_ANIMATION_ENABLED",
+        "label": "啟用翻轉與履帶動畫",
+        "description": "開啟後啟用翻轉與履帶動畫，並展開機械音效設定；關閉則靜態切換且不播放音效。",
+        "defaultValue": true
       },
       {
         "type": "toggle",
         "messageKey": "KEY_SOUND_ENABLED",
         "label": "啟用機械音效",
-        "description": "開啟後播放履帶、齒輪與字牌翻動音效；關閉則完全靜音（系統靜音或勿擾模式亦會自動靜音）。",
+        "description": "開啟後播放履帶、齒輪與字牌翻動音效，並展開音量、個別音效與安靜時段設定（系統靜音或勿擾模式亦會自動靜音）。",
         "defaultValue": true
       },
       {
@@ -251,7 +225,7 @@
         "type": "toggle",
         "messageKey": "KEY_QUIET_HOURS_ENABLED",
         "label": "啟用安靜時段",
-        "description": "在指定時段內自動靜音（支援跨午夜，例如 23 時至 7 時）。",
+        "description": "開啟後展開起訖時間設定，在指定時段內自動靜音（支援跨午夜，例如 23 時至 7 時）。",
         "defaultValue": false
       },
       {
