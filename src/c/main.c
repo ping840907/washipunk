@@ -44,9 +44,12 @@ static void compute_target_state(struct tm *t, WatchDisplayState *dst) {
     dst->min_slope_reverse = s_settings.min_slope_reverse;
     dst->use_arabic = s_settings.use_arabic;
     dst->min_zheng_ban = s_settings.min_zheng_ban;
+    dst->min_ke = s_settings.min_ke;
     fill_minute_slots(t->tm_min, dst->min_uppercase, dst->use_nian_sa,
                       dst->min_pad_zero, dst->use_arabic, dst->min_zheng_ban,
-                      s_settings.min_ke, dst->min_slots);
+                      dst->min_ke, dst->min_slots);
+    dst->plaque_face = render_plaque_target_face(s_state.plaque_face, dst->min_slots[3],
+                                                 dst->min_zheng_ban, dst->min_ke);
 
     int month = t->tm_mon + 1;
     int day = t->tm_mday;
@@ -68,6 +71,7 @@ static void settle_previous_state(WatchDisplayState *st) {
     memcpy(st->prev_week, st->week, sizeof(st->week));
     memcpy(st->prev_min_slots, st->min_slots, sizeof(st->min_slots));
     memcpy(st->prev_date, st->date, sizeof(st->date));
+    st->prev_plaque_face = st->plaque_face;
 }
 
 static void settle_all_anims(WatchDisplayState *st) {
@@ -112,6 +116,9 @@ static void anim_timer_cb(void *context) {
         if (s_state.min_anim_p[i] >= 1000) {
             s_state.min_anim_p[i] = 1000;
             s_state.prev_min_slots[i] = s_state.min_slots[i];
+            if (i == 3) {
+                s_state.prev_plaque_face = s_state.plaque_face;
+            }
         }
     }
 
@@ -172,11 +179,13 @@ static void refresh_time(struct tm *t, bool animate) {
     if (animate && s_settings.animation_enabled) {
         uint16_t tread_ms = 0;
         uint16_t flip_ms = 0;
+        uint8_t flip_clicks = 0;
 
         if (hour_changed) {
             memcpy(next_st.prev_hour, s_state.hour, sizeof(s_state.hour));
             next_st.hour_anim_p = 0;
             if (ANIM_DURATION_MS > flip_ms) flip_ms = ANIM_DURATION_MS;
+            if (flip_clicks < 1) flip_clicks = 1;
         }
         int wsteps = render_week_belt_steps(s_state.week[1], next_st.week[1]);
         if (wsteps > 0) {
@@ -194,6 +203,7 @@ static void refresh_time(struct tm *t, bool animate) {
             memcpy(next_st.prev_date, s_state.date, sizeof(s_state.date));
             next_st.date_anim_p = 0;
             if (ANIM_DURATION_MS > flip_ms) flip_ms = ANIM_DURATION_MS;
+            if (flip_clicks < 1) flip_clicks = 1;
         }
 
         for (int i = 0; i < 3; i++) {
@@ -213,12 +223,17 @@ static void refresh_time(struct tm *t, bool animate) {
                 next_st.min_anim_p[i] = 1000;
             }
         }
-        if (s_state.min_slots[3] != next_st.min_slots[3]) {
-            s_min_anim_dur[3] = 480;
+        int psteps = render_plaque_steps(s_state.plaque_face, next_st.plaque_face);
+        if (psteps > 0) {
+            int pdur = psteps * 360;
+            s_min_anim_dur[3] = pdur;
+            next_st.prev_plaque_face = s_state.plaque_face;
             next_st.prev_min_slots[3] = s_state.min_slots[3];
             next_st.min_anim_p[3] = 0;
-            if (480 > flip_ms) flip_ms = 480;
+            if ((uint16_t)pdur > flip_ms) flip_ms = (uint16_t)pdur;
+            if ((uint8_t)psteps > flip_clicks) flip_clicks = (uint8_t)psteps;
         } else {
+            next_st.prev_plaque_face = next_st.plaque_face;
             next_st.prev_min_slots[3] = next_st.min_slots[3];
             next_st.min_anim_p[3] = 1000;
         }
@@ -236,6 +251,7 @@ static void refresh_time(struct tm *t, bool animate) {
                 uint16_t play_flip_ms  = s_settings.sfx_flip_enabled  ? flip_ms : 0;
                 if (play_tread_ms > 0 || play_gear_ms > 0 || play_flip_ms > 0) {
                     audio_play_anim(play_tread_ms, play_gear_ms, play_flip_ms,
+                                    play_flip_ms > 0 ? flip_clicks : 0,
                                     s_settings.sound_volume);
                 }
             }

@@ -34,6 +34,11 @@ typedef struct {
     bool min_slope_reverse;
     bool use_arabic;
     bool min_zheng_ban;
+    bool min_ke;
+
+    // 4-sided square-prism unit plaque face indices (0..3) for unidirectional rolling
+    uint8_t prev_plaque_face;
+    uint8_t plaque_face;
 
     // Color theme (ARGB8 values)
     WatchTheme theme;
@@ -51,4 +56,7 @@ int render_week_belt_steps(uint8_t prev_day_glyph, uint8_t curr_day_glyph);
 int render_min_belt_steps(int belt_idx, uint8_t prev_g, uint8_t curr_g,
                           bool uppercase, bool use_nian_sa,
                           bool pad_zero, bool use_arabic, bool min_zheng_ban);
+uint8_t render_plaque_target_face(uint8_t prev_face, uint8_t target_g,
+                                  bool min_zheng_ban, bool min_ke);
+int render_plaque_steps(uint8_t prev_face, uint8_t target_face);
 void render_draw(GContext *ctx, const WatchDisplayState *state);

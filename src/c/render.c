@@ -508,7 +508,10 @@ static void draw_mechanical_chassis(uint8_t *fb_data, int stride,
         }
     }
     if (state->min_anim_p[3] < 1000) {
-        gear_rot += (state->min_anim_p[3] * 8192) / 1000;
+        int psteps = render_plaque_steps(state->prev_plaque_face, state->plaque_face);
+        if (psteps > 0) {
+            gear_rot += (state->min_anim_p[3] * 5460 * psteps) / 1000;
+        }
     }
     if (state->hour_anim_p < 1000) {
         gear_rot += (state->hour_anim_p * 8192) / 1000;
@@ -1093,18 +1096,103 @@ static void draw_roller_bearing(uint8_t *fb_data, int stride,
     }
 }
 
+static void get_plaque_faces(bool min_zheng_ban, bool min_ke, uint8_t faces[4]) {
+    if (min_zheng_ban && min_ke) {
+        faces[0] = MIN_FEN;
+        faces[1] = MIN_KE;
+        faces[2] = MIN_BAN;
+        faces[3] = MIN_ZHENG;
+    } else if (min_zheng_ban) {
+        faces[0] = MIN_FEN;
+        faces[1] = MIN_ZHENG;
+        faces[2] = MIN_FEN;
+        faces[3] = MIN_BAN;
+    } else if (min_ke) {
+        faces[0] = MIN_FEN;
+        faces[1] = MIN_KE;
+        faces[2] = MIN_FEN;
+        faces[3] = MIN_KE;
+    } else {
+        faces[0] = MIN_FEN;
+        faces[1] = MIN_FEN;
+        faces[2] = MIN_FEN;
+        faces[3] = MIN_FEN;
+    }
+}
+
+uint8_t render_plaque_target_face(uint8_t prev_face, uint8_t target_g,
+                                  bool min_zheng_ban, bool min_ke) {
+    uint8_t faces[4];
+    get_plaque_faces(min_zheng_ban, min_ke, faces);
+    uint8_t start = prev_face & 3;
+    for (int k = 0; k < 4; k++) {
+        uint8_t f = (uint8_t)((start + k) & 3);
+        if (faces[f] == target_g) return f;
+    }
+    return start;
+}
+
+int render_plaque_steps(uint8_t prev_face, uint8_t target_face) {
+    return (int)(((target_face & 3) - (prev_face & 3) + 4) & 3);
+}
+
+typedef struct {
+    int d0;
+    int d1;
+    int width;
+    int tier;
+    int groove_d0;
+    int groove_d1;
+    bool has_groove;
+    bool has_bevel2;
+    uint8_t base;
+    uint8_t mid;
+    uint8_t hi;
+    uint8_t lo;
+    const uint8_t *gdata;
+} PrismFaceSpec;
+
+static void init_prism_face(PrismFaceSpec *f, const ResolvedTheme *rt,
+                            int d0, int d1, uint8_t glyph_id) {
+    const int full_w = 2 * MIN_PLAQUE_HALF_W;
+    f->d0 = d0;
+    f->d1 = d1;
+    f->width = d1 - d0;
+    f->tier = (f->width * 3 > full_w * 2) ? 0
+            : (f->width * 3 > full_w ? 1 : 2);
+    f->base = (f->tier == 0) ? rt->plaque_base : ((f->tier == 1) ? rt->plaque_mid : rt->plaque_lo);
+    f->mid  = (f->tier == 0) ? rt->plaque_mid  : ((f->tier == 1) ? rt->plaque_lo  : GColorBlackARGB8);
+    f->hi   = (f->tier == 0) ? rt->plaque_hi   : ((f->tier == 1) ? rt->plaque_base : rt->plaque_mid);
+    f->lo   = (f->tier == 2) ? GColorBlackARGB8 : rt->plaque_lo;
+
+    int inset = (3 * f->width + full_w / 2) / full_w;
+    if (inset < 2) inset = 2;
+    f->groove_d0 = d0 + inset;
+    f->groove_d1 = d1 - inset;
+    f->has_groove = (f->width >= 12 && f->groove_d1 - f->groove_d0 >= 4);
+    f->has_bevel2 = (f->width >= 26 && inset >= 3);
+
+    f->gdata = NULL;
+    if (f->width >= 6 && s_min_atlas.data &&
+        glyph_id != GLYPH_NONE && glyph_id < s_min_atlas.count) {
+        f->gdata = s_min_atlas.data + (size_t)glyph_id * s_min_atlas.glyph_bytes;
+    }
+}
+
 static void draw_slanted_plaque(uint8_t *fb_data, int stride,
                                 const ResolvedTheme *rt, int sin_fp,
-                                int belt_cx, uint8_t old_glyph, uint8_t new_glyph,
-                                int anim_p) {
+                                int belt_cx, uint8_t prev_face, uint8_t curr_face,
+                                uint8_t settled_glyph, bool min_zheng_ban,
+                                bool min_ke, int anim_p) {
     int scan_y0 = MIN_BELT_CY - MIN_SCAN_HALF_Y;
     int scan_y1 = MIN_BELT_CY + MIN_SCAN_HALF_Y;
     if (scan_y0 < 0) scan_y0 = 0;
     if (scan_y1 > SCREEN_H) scan_y1 = SCREEN_H;
 
-    bool flipping = (anim_p < 1000 && old_glyph != new_glyph);
+    int steps = render_plaque_steps(prev_face, curr_face);
+    bool rolling = (anim_p < 1000 && steps > 0);
 
-    if (!flipping) {
+    if (!rolling) {
         // 1. Raised 3D beveled metal plaque body + drop shadow + top/bottom pivot tabs
         for (int py = scan_y0; py < scan_y1; py++) {
             int dy = py - MIN_BELT_CY;
@@ -1187,15 +1275,15 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
             }
         }
 
-        // 3. Settled glyph ("分" / "整" / "半") centered on the metallic plaque
-        if (s_min_atlas.data && new_glyph != GLYPH_NONE && new_glyph < s_min_atlas.count) {
+        // 3. Settled glyph ("分" / "整" / "半" / "刻") centered on the metallic plaque
+        if (s_min_atlas.data && settled_glyph != GLYPH_NONE && settled_glyph < s_min_atlas.count) {
             int dst_x = belt_cx - MIN_GLYPH_W / 2;
             int dst_y = MIN_BELT_CY - MIN_GLYPH_H / 2;
             int y0 = dst_y < 0 ? 0 : dst_y;
             int y1 = (dst_y + MIN_GLYPH_H) > SCREEN_H ? SCREEN_H : (dst_y + MIN_GLYPH_H);
             int x0 = dst_x < 0 ? 0 : dst_x;
             int x1 = (dst_x + MIN_GLYPH_W) > SCREEN_W ? SCREEN_W : (dst_x + MIN_GLYPH_W);
-            const uint8_t *gdata = s_min_atlas.data + (size_t)new_glyph * s_min_atlas.glyph_bytes;
+            const uint8_t *gdata = s_min_atlas.data + (size_t)settled_glyph * s_min_atlas.glyph_bytes;
 
             for (int py = y0; py < y1; py++) {
                 int sy = py - dst_y;
@@ -1224,54 +1312,72 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
         return;
     }
 
-    // ---- Oblique Horizontal Flip Animation around the Plaque's Tilted Spindle Axis ----
-    // Rotates 0..180 deg around d_perp = 0 (tilted by +/-12 deg according to sin_fp).
+    // ---- 4-Sided Square-Prism Unidirectional Rolling around Tilted Spindle Axis ----
+    // Rolls strictly in one direction by steps * 90 deg, showing two adjacent faces
+    // separated by a protruding 90-degree corner seam.
+    uint8_t faces[4];
+    get_plaque_faces(min_zheng_ban, min_ke, faces);
+
     int eased = ease_in_out_quad(anim_p);
-    int32_t angle = (eased * (TRIG_MAX_ANGLE / 2)) / 1000;
-    int32_t cos_val = cos_lookup(angle);
-    int32_t sin_val = sin_lookup(angle);
-    bool second_half = (eased >= 500);
-    int32_t abs_cos = cos_val < 0 ? -cos_val : cos_val;
+    const int32_t quarter = TRIG_MAX_ANGLE / 4;
+    int32_t total_angle = (eased * steps * quarter) / 1000;
+    int q_idx = total_angle / quarter;
+    if (q_idx >= steps) q_idx = steps - 1;
+    int32_t local_angle = total_angle - q_idx * quarter;
 
-    uint8_t active_glyph = second_half ? new_glyph : old_glyph;
-    int cur_half_w = (MIN_PLAQUE_HALF_W * abs_cos) / TRIG_MAX_RATIO;
-    int edge_thick = (4 * sin_val) / TRIG_MAX_RATIO;
-    if (edge_thick < 1 && sin_val > 0) edge_thick = 1;
+    uint8_t face_a = (uint8_t)((prev_face + q_idx) & 3);
+    uint8_t face_b = (uint8_t)((face_a + 1) & 3);
+    uint8_t glyph_a = faces[face_a];
+    uint8_t glyph_b = faces[face_b];
 
-    // Flip direction follows plaque's tilt angle (\ leans right-forward, / leans left-forward)
+    int32_t cos_val = cos_lookup(local_angle);
+    int32_t sin_val = sin_lookup(local_angle);
+    const int full_w = 2 * MIN_PLAQUE_HALF_W;
+    int w_a = (full_w * cos_val) / TRIG_MAX_RATIO;
+    int w_b = (full_w * sin_val) / TRIG_MAX_RATIO;
+    int total_w = w_a + w_b;
+    if (total_w > full_w + 4) {
+        w_a = (w_a * (full_w + 4)) / total_w;
+        w_b = (full_w + 4) - w_a;
+        total_w = full_w + 4;
+    }
+    if (total_w < 2) total_w = 2;
+
+    int d_left = -(total_w / 2);
+    int d_right = d_left + total_w;
     int flip_dir = (sin_fp >= 0) ? 1 : -1;
-    int persp_sign = second_half ? -flip_dir : flip_dir;
+    int d_seam = (flip_dir > 0) ? (d_left + w_b) : (d_left + w_a);
 
-    int tier = (cur_half_w * 3 > MIN_PLAQUE_HALF_W * 2) ? 0
-             : (cur_half_w * 3 > MIN_PLAQUE_HALF_W ? 1 : 2);
-    uint8_t face_base = (tier == 0) ? rt->plaque_base : ((tier == 1) ? rt->plaque_mid : rt->plaque_lo);
-    uint8_t face_mid  = (tier == 0) ? rt->plaque_mid  : ((tier == 1) ? rt->plaque_lo  : GColorBlackARGB8);
-    uint8_t face_hi   = (tier == 0) ? rt->plaque_hi   : ((tier == 1) ? rt->plaque_base : rt->plaque_mid);
-    uint8_t face_lo   = (tier == 2) ? GColorBlackARGB8 : rt->plaque_lo;
-
-    int groove_d = ((MIN_PLAQUE_HALF_W - 3) * cur_half_w + MIN_PLAQUE_HALF_W / 2) / MIN_PLAQUE_HALF_W;
-    if (groove_d > cur_half_w - 2) groove_d = cur_half_w - 2;
-    bool has_groove = (cur_half_w >= 6 && groove_d >= 3);
-    bool has_bevel2 = (cur_half_w >= 14 && groove_d <= cur_half_w - 3);
-
-    const uint8_t *gdata = NULL;
-    if (cur_half_w >= 3 && s_min_atlas.data &&
-        active_glyph != GLYPH_NONE && active_glyph < s_min_atlas.count) {
-        gdata = s_min_atlas.data + (size_t)active_glyph * s_min_atlas.glyph_bytes;
+    PrismFaceSpec left_f, right_f;
+    if (flip_dir > 0) {
+        init_prism_face(&left_f,  rt, d_left, d_seam,  glyph_b);
+        init_prism_face(&right_f, rt, d_seam, d_right, glyph_a);
+    } else {
+        init_prism_face(&left_f,  rt, d_left, d_seam,  glyph_a);
+        init_prism_face(&right_f, rt, d_seam, d_right, glyph_b);
     }
 
-    // Precompute 1D tables indexed by d_perp in [-32..32] to eliminate per-pixel divisions
+    // Protruding 90-degree corner keystone: corner at d_seam leans closer (+3px at 45 deg)
+    int protrude = (3 * sin_lookup(local_angle * 2)) / TRIG_MAX_RATIO;
+
+    // Precompute 1D tables indexed by d_perp in [-32..32]
     int8_t s_half_lut[65];
     int8_t d_orig_lut[65];
     for (int d = -32; d <= 32; d++) {
-        int sh = MIN_PLAQUE_HALF_L +
-            (d * persp_sign * sin_val * 3) / (MIN_PLAQUE_HALF_W * TRIG_MAX_RATIO);
-        if (sh < MIN_PLAQUE_HALF_L - 4) sh = MIN_PLAQUE_HALF_L - 4;
-        if (sh > MIN_PLAQUE_HALF_L + 4) sh = MIN_PLAQUE_HALF_L + 4;
+        int dist = d - d_seam;
+        if (dist < 0) dist = -dist;
+        int sh = MIN_PLAQUE_HALF_L + protrude - (protrude * 2 * dist) / total_w;
+        if (sh < MIN_PLAQUE_HALF_L - 3) sh = MIN_PLAQUE_HALF_L - 3;
+        if (sh > MIN_PLAQUE_HALF_L + 3) sh = MIN_PLAQUE_HALF_L + 3;
         s_half_lut[d + 32] = (int8_t)sh;
-        d_orig_lut[d + 32] = (cur_half_w > 0)
-            ? (int8_t)((d * MIN_PLAQUE_HALF_W) / cur_half_w)
-            : 0;
+
+        const PrismFaceSpec *pf = (d < d_seam) ? &left_f : &right_f;
+        if (pf->width > 0 && d >= pf->d0 && d <= pf->d1) {
+            int rel = (d - pf->d0) * 2 - pf->width;
+            d_orig_lut[d + 32] = (int8_t)((rel * MIN_PLAQUE_HALF_W) / pf->width);
+        } else {
+            d_orig_lut[d + 32] = 0;
+        }
     }
 
     for (int py = scan_y0; py < scan_y1; py++) {
@@ -1292,123 +1398,104 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
             int s_pix = s_acc >> 10;
             int d_perp = d_acc >> 10;
             int abs_s = s_pix < 0 ? -s_pix : s_pix;
-            int abs_d = d_perp < 0 ? -d_perp : d_perp;
-
-            // Exposed central pivot spindle connecting top and bottom bearings
-            if (abs_d <= 2 && abs_s <= MIN_PLAQUE_HALF_L + 2) {
-                if (abs_d > cur_half_w || abs_s > MIN_PLAQUE_HALF_L) {
-                    if (abs_d == 2) {
-                        fb_row[px] = GColorBlackARGB8;
-                    } else if (d_perp == -1) {
-                        fb_row[px] = rt->plaque_hi;
-                    } else if (d_perp == 0) {
-                        fb_row[px] = rt->mech_hi;
-                    } else {
-                        fb_row[px] = rt->mech;
-                    }
-                }
-            }
 
             int s_half_eff = (d_perp >= -32 && d_perp <= 32)
                 ? (int)s_half_lut[d_perp + 32]
                 : MIN_PLAQUE_HALF_L;
 
-            // Visible 3D metallic thickness slab on the receding side
-            bool on_edge_slab = false;
-            if (edge_thick > 0 && abs_s <= s_half_eff) {
-                if (persp_sign > 0 && d_perp < -cur_half_w && d_perp >= -(cur_half_w + edge_thick)) {
-                    on_edge_slab = true;
-                } else if (persp_sign < 0 && d_perp > cur_half_w && d_perp <= (cur_half_w + edge_thick)) {
-                    on_edge_slab = true;
-                }
-            }
-            if (on_edge_slab) {
-                if (abs_s == s_half_eff ||
-                    (persp_sign > 0 && d_perp == -(cur_half_w + edge_thick)) ||
-                    (persp_sign < 0 && d_perp == (cur_half_w + edge_thick))) {
-                    fb_row[px] = GColorBlackARGB8;
-                } else {
-                    fb_row[px] = (tier == 0) ? rt->plaque_mid : rt->plaque_lo;
-                }
+            // Drop shadow right & below the rolling prism
+            if ((d_perp == d_right + 1 || d_perp == d_right + 2) &&
+                s_pix >= -s_half_eff + 2 && s_pix <= s_half_eff + 2) {
+                fb_row[px] = GColorBlackARGB8;
                 continue;
             }
-
-            // Drop shadow offset obliquely behind flipping plaque
-            if (abs_s <= s_half_eff + 2 &&
-                ((d_perp == cur_half_w + 1 || d_perp == cur_half_w + 2) &&
-                 s_pix >= -s_half_eff + 2)) {
+            if ((s_pix == s_half_eff + 1 || s_pix == s_half_eff + 2) &&
+                d_perp >= d_left + 2 && d_perp <= d_right + 2) {
                 fb_row[px] = GColorBlackARGB8;
                 continue;
             }
 
-            if (abs_s > s_half_eff || abs_d > cur_half_w) continue;
+            if (abs_s > s_half_eff || d_perp < d_left || d_perp > d_right) continue;
 
-            // Plaque face border, 3D bevel, and inner recessed bezel groove
-            if (abs_s == s_half_eff || abs_d == cur_half_w) {
+            // Outer dark outline and crisp 90-degree corner seam between the two visible faces
+            if (abs_s == s_half_eff || d_perp == d_left || d_perp == d_right ||
+                (left_f.width > 0 && right_f.width > 0 && d_perp == d_seam)) {
                 fb_row[px] = GColorBlackARGB8;
                 continue;
             }
+
+            const PrismFaceSpec *pf = (d_perp < d_seam) ? &left_f : &right_f;
+            if (pf->width <= 1) {
+                fb_row[px] = GColorBlackARGB8;
+                continue;
+            }
+
             int d_orig = (int)d_orig_lut[d_perp + 32];
             int s_orig = (s_pix * MIN_PLAQUE_HALF_L) / s_half_eff;
             int groove_s = s_half_eff - 3;
-            if (cur_half_w >= 4 && (s_pix == -s_half_eff + 1 || d_perp == -cur_half_w + 1)) {
-                if (s_pix >= s_half_eff - (has_bevel2 ? 2 : 1) ||
-                    d_perp >= cur_half_w - (has_bevel2 ? 2 : 1)) {
-                    fb_row[px] = face_mid;
+
+            if (pf->width >= 6 && (s_pix == -s_half_eff + 1 || d_perp == pf->d0 + 1)) {
+                if (s_pix >= s_half_eff - (pf->has_bevel2 ? 2 : 1) ||
+                    d_perp >= pf->d1 - (pf->has_bevel2 ? 2 : 1)) {
+                    fb_row[px] = pf->mid;
                 } else {
-                    fb_row[px] = face_hi;
+                    fb_row[px] = pf->hi;
                 }
-            } else if (cur_half_w >= 4 && (s_pix == s_half_eff - 1 || d_perp == cur_half_w - 1)) {
-                fb_row[px] = face_lo;
-            } else if (has_bevel2 && (s_pix == -s_half_eff + 2 || d_perp == -cur_half_w + 2)) {
-                fb_row[px] = (s_pix >= s_half_eff - 2 || d_perp >= cur_half_w - 2)
-                    ? face_mid : face_base;
-            } else if (has_bevel2 && (s_pix == s_half_eff - 2 || d_perp == cur_half_w - 2)) {
-                fb_row[px] = face_mid;
-            } else if (has_groove &&
-                       ((abs_s == groove_s && abs_d <= groove_d) ||
-                        (abs_d == groove_d && abs_s <= groove_s))) {
-                fb_row[px] = (s_pix == -groove_s || d_perp == -groove_d)
-                    ? face_lo : face_hi;
+            } else if (pf->width >= 6 && (s_pix == s_half_eff - 1 || d_perp == pf->d1 - 1)) {
+                fb_row[px] = pf->lo;
+            } else if (pf->has_bevel2 && (s_pix == -s_half_eff + 2 || d_perp == pf->d0 + 2)) {
+                fb_row[px] = (s_pix >= s_half_eff - 2 || d_perp >= pf->d1 - 2)
+                    ? pf->mid : pf->base;
+            } else if (pf->has_bevel2 && (s_pix == s_half_eff - 2 || d_perp == pf->d1 - 2)) {
+                fb_row[px] = pf->mid;
+            } else if (pf->has_groove &&
+                       ((abs_s == groove_s && d_perp >= pf->groove_d0 && d_perp <= pf->groove_d1) ||
+                        ((d_perp == pf->groove_d0 || d_perp == pf->groove_d1) && abs_s <= groove_s))) {
+                fb_row[px] = (s_pix == -groove_s || d_perp == pf->groove_d0)
+                    ? pf->lo : pf->hi;
             } else {
                 uint32_t h = (uint32_t)(px * 73 + y_hash + (px ^ py) * 19);
-                if (tier == 0 && (h & 63) == 0) {
+                if (pf->tier == 0 && (h & 63) == 0) {
                     fb_row[px] = rt->plaque_lo;
-                } else if (cur_half_w >= 6 &&
+                } else if (pf->width >= 10 &&
                            (s_orig & 7) == 0 &&
                            (d_orig & 3) == 0) {
-                    fb_row[px] = face_mid;
+                    fb_row[px] = pf->mid;
                 } else {
-                    fb_row[px] = face_base;
+                    fb_row[px] = pf->base;
                 }
             }
 
-            // Obliquely foreshortened glyph mapped onto the rotating tilted plaque face
-            if (gdata && abs_d <= cur_half_w - 2 && abs_s <= s_half_eff - 3) {
+            // Obliquely foreshortened glyph mapped onto this prism face
+            if (pf->gdata && d_perp >= pf->d0 + 2 && d_perp <= pf->d1 - 2 && abs_s <= s_half_eff - 3) {
                 int dx_orig = (s_orig * sin_fp + d_orig * MIN_COS_FP + 512) >> 10;
                 int dy_orig = (s_orig * MIN_COS_FP - d_orig * sin_fp + 512) >> 10;
                 int sx = dx_orig + MIN_GLYPH_W / 2;
                 int sy = dy_orig + MIN_GLYPH_H / 2;
                 if ((unsigned)sx < MIN_GLYPH_W && (unsigned)sy < MIN_GLYPH_H) {
-                    const uint8_t *grow = gdata + sy * MIN_GLYPH_STRIDE;
+                    const uint8_t *grow = pf->gdata + sy * MIN_GLYPH_STRIDE;
                     uint8_t level = (grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03;
                     if (level > 0) {
-                        fb_row[px] = rt->plaque_ink[tier].aa[level];
+                        fb_row[px] = rt->plaque_ink[pf->tier].aa[level];
                     }
                 }
             }
         }
     }
 
-    // Scaled corner screws when plaque face is wide enough
-    if (cur_half_w >= 9) {
-        const int screw_s[2] = { -(MIN_PLAQUE_HALF_L - 7), (MIN_PLAQUE_HALF_L - 7) };
-        int sd = ((MIN_PLAQUE_HALF_W - 6) * cur_half_w) / MIN_PLAQUE_HALF_W;
-        const int screw_d[2] = { -sd, sd };
+    // Scaled corner screws on whichever prism face(s) are wide enough
+    const PrismFaceSpec *vis_faces[2] = { &left_f, &right_f };
+    const int screw_s[2] = { -(MIN_PLAQUE_HALF_L - 7), (MIN_PLAQUE_HALF_L - 7) };
+    for (int fi = 0; fi < 2; fi++) {
+        const PrismFaceSpec *pf = vis_faces[fi];
+        if (pf->width < 18) continue;
+        int pad = (6 * pf->width + full_w / 2) / full_w;
+        if (pad < 3) pad = 3;
+        int sd[2] = { pf->d0 + pad, pf->d1 - pad };
         for (int si = 0; si < 2; si++) {
             for (int di = 0; di < 2; di++) {
-                int rx = belt_cx + (screw_s[si] * sin_fp + screw_d[di] * MIN_COS_FP) / 1024;
-                int ry = MIN_BELT_CY + (screw_s[si] * MIN_COS_FP - screw_d[di] * sin_fp) / 1024;
+                int rx = belt_cx + (screw_s[si] * sin_fp + sd[di] * MIN_COS_FP) / 1024;
+                int ry = MIN_BELT_CY + (screw_s[si] * MIN_COS_FP - sd[di] * sin_fp) / 1024;
                 draw_screw(fb_data, stride, rt, rx, ry);
             }
         }
@@ -1417,23 +1504,20 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
 
 static void draw_plaque_swivel_bearings(uint8_t *fb_data, int stride,
                                         const ResolvedTheme *rt, int sin_fp,
-                                        int belt_cx, uint8_t old_glyph,
-                                        uint8_t new_glyph, int anim_p) {
-    bool flipping = (anim_p < 1000 && old_glyph != new_glyph);
+                                        int belt_cx, uint8_t prev_face,
+                                        uint8_t curr_face, int anim_p) {
+    int steps = render_plaque_steps(prev_face, curr_face);
+    bool flipping = (anim_p < 1000 && steps > 0);
     int flip_dir = (sin_fp >= 0) ? 1 : -1;
     int collar_phase = 0;
     int pin_d = 0;
 
     if (flipping) {
         int eased = ease_in_out_quad(anim_p);
-        int32_t angle = (eased * (TRIG_MAX_ANGLE / 2)) / 1000;
-        int32_t sin_val = sin_lookup(angle);
-        bool second_half = (eased >= 500);
-        collar_phase = (eased * 14 * flip_dir) / 1000;
-        // Front index mark orbits 0 -> +5*flip_dir (0..90 deg);
-        // opposite back mark emerges from -5*flip_dir -> 0 (90..180 deg).
-        int pin_sign = second_half ? -flip_dir : flip_dir;
-        pin_d = (5 * sin_val * pin_sign) / TRIG_MAX_RATIO;
+        int32_t total_angle = (eased * steps * (TRIG_MAX_ANGLE / 4)) / 1000;
+        collar_phase = (eased * steps * 7 * flip_dir) / 1000;
+        // Ruby index mark orbits smoothly across each 90-degree quarter-turn
+        pin_d = (5 * sin_lookup(total_angle) * flip_dir) / TRIG_MAX_RATIO;
     }
 
     const int signs[2] = { -1, 1 };
@@ -1787,10 +1871,11 @@ static void draw_minute_treads(uint8_t *fb_data, int stride,
     // 3. Horizontal reading-row guide rails (underneath raised "分" plaque)
     draw_reading_row_rails(fb_data, stride, rt, sin_fp, belt_cx);
 
-    // 4. Raised slanted industrial metal plaque with horizontal flip mechanism ("分" / "整" / "半")
+    // 4. Raised 4-sided slanted industrial metal prism with unidirectional 90-deg rolling
     draw_slanted_plaque(fb_data, stride, rt, sin_fp, belt_cx[3],
-                        state->prev_min_slots[3], state->min_slots[3],
-                        state->min_anim_p[3]);
+                        state->prev_plaque_face, state->plaque_face,
+                        state->min_slots[3], state->min_zheng_ban,
+                        state->min_ke, state->min_anim_p[3]);
 
     // 5. Centered interlocking roller bearings at head and tail of the 3 paper belts
     for (int i = 0; i < 3; i++) {
@@ -1807,7 +1892,7 @@ static void draw_minute_treads(uint8_t *fb_data, int stride,
 
     // 5b. Top & bottom U-yoke swivel spindle bearings with rotating knurled collars for "分" plaque
     draw_plaque_swivel_bearings(fb_data, stride, rt, sin_fp, belt_cx[3],
-                                state->prev_min_slots[3], state->min_slots[3],
+                                state->prev_plaque_face, state->plaque_face,
                                 state->min_anim_p[3]);
 
     // 6. Anchored left/right pointer brackets with red "▶" and "◀" (always clearly visible)

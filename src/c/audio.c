@@ -19,7 +19,7 @@ static SpeakerSample s_flip_sample;
 
 static SpeakerNote s_tread_notes[3];
 static SpeakerNote s_gear_notes[3];
-static SpeakerNote s_flip_notes[1];
+static SpeakerNote s_flip_notes[3];
 
 static SpeakerTrack s_tracks[3];
 
@@ -147,7 +147,8 @@ static uint8_t scale_vel(uint8_t base_vel, uint32_t active_tracks) {
 }
 #endif
 
-void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms, uint8_t volume) {
+void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms,
+                     uint8_t flip_clicks, uint8_t volume) {
 #ifdef SPEAKER_MAX_TRACKS
     if (volume == 0 || speaker_is_muted()) {
         return;
@@ -213,9 +214,12 @@ void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms, uint
 
     if (use_flip) {
         uint16_t clamped_flip = flip_ms > 10000 ? 10000 : flip_ms;
-        // 480ms metal plaque flip plays 1 semitone lower (~445ms) to stay crisp & miniature;
-        // 420ms washi cube flip plays at unshifted base pitch (420ms).
-        uint8_t flip_note = (clamped_flip >= 460) ? 59 : 60;
+        uint32_t clicks = (flip_clicks < 1) ? 1U : ((flip_clicks > 3) ? 3U : (uint32_t)flip_clicks);
+        // 4-sided metal prism quarter-turns (360ms each) play 1 semitone lower for metallic weight;
+        // single 420ms washi cube flip plays at unshifted base pitch (60).
+        uint8_t flip_note = (clicks > 1U || clamped_flip <= 380) ? 59 : 60;
+        uint8_t vel = scale_vel(108, active_tracks);
+
         s_flip_sample = (SpeakerSample){
             .data = s_flip_clip.data,
             .num_bytes = s_flip_clip.size,
@@ -223,16 +227,23 @@ void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms, uint
             .base_midi_note = 60,
             .loop = false,
         };
-        s_flip_notes[0] = (SpeakerNote){
-            .midi_note = flip_note,
-            .waveform = SpeakerWaveformSine,
-            .duration_ms = clamped_flip,
-            .velocity = scale_vel(108, active_tracks),
-            .reserved = 0,
-        };
+        uint16_t per_click = (uint16_t)(clamped_flip / clicks);
+        if (per_click < 80) per_click = 80;
+        for (uint32_t c = 0; c < clicks; c++) {
+            uint16_t dur = (c == clicks - 1U)
+                ? (uint16_t)(clamped_flip - per_click * (clicks - 1U))
+                : per_click;
+            s_flip_notes[c] = (SpeakerNote){
+                .midi_note = flip_note,
+                .waveform = SpeakerWaveformSine,
+                .duration_ms = dur,
+                .velocity = vel,
+                .reserved = 0,
+            };
+        }
         s_tracks[num_tracks++] = (SpeakerTrack){
             .notes = s_flip_notes,
-            .num_notes = 1,
+            .num_notes = clicks,
             .sample = &s_flip_sample,
         };
     }
@@ -244,6 +255,7 @@ void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms, uint
     (void)tread_ms;
     (void)gear_ms;
     (void)flip_ms;
+    (void)flip_clicks;
     (void)volume;
 #endif
 }
