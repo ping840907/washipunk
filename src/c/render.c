@@ -20,7 +20,7 @@
 #define MIN_AP_Y1 146
 #define MIN_HALF_W 19
 #define MIN_EDGE_W 20
-#define MIN_S_PITCH 38
+#define MIN_S_PITCH 40
 
 typedef struct {
     uint8_t *data;
@@ -718,9 +718,13 @@ static void draw_weekday_tread(uint8_t *fb_data, int stride,
     int steps = render_week_belt_steps(state->prev_week[1], state->week[1]);
     int offset_y = calc_unidir_offset(steps, week_pitch, state->week_anim_p);
 
-    for (int py = belt_y0 + ((offset_y % 7) + 7) % 7; py < belt_y1 - 1; py += 7) {
-        fb_fill_rect(fb_data, stride, belt_x0 + 1, py, 2, 2, rt->chassis_bg);
-        fb_fill_rect(fb_data, stride, belt_x1 - 3, py, 2, 2, rt->chassis_bg);
+    for (int py = belt_y0; py < belt_y1; py++) {
+        if (((py - belt_y0 - offset_y) & 7) < 2) {
+            fb_put_pixel(fb_data, stride, belt_x0 + 1, py, rt->chassis_bg);
+            fb_put_pixel(fb_data, stride, belt_x0 + 2, py, rt->chassis_bg);
+            fb_put_pixel(fb_data, stride, belt_x1 - 3, py, rt->chassis_bg);
+            fb_put_pixel(fb_data, stride, belt_x1 - 2, py, rt->chassis_bg);
+        }
     }
 
     int idx_curr = find_in_week_track(state->week[1]);
@@ -874,6 +878,10 @@ int render_min_belt_steps(int belt_idx, uint8_t prev_g, uint8_t curr_g,
     return (idx_curr - idx_prev + len) % len;
 }
 
+static inline int fp_div_1024_round(int v) {
+    return (v >= 0) ? ((v + 512) >> 10) : -((-v + 512) >> 10);
+}
+
 static inline int belt_s_coord(int dx, int dy, int sin_fp) {
     return (dx * sin_fp + dy * MIN_COS_FP + 512) >> 10;
 }
@@ -931,8 +939,8 @@ static void blit_slanted_belt_glyph(uint8_t *fb_data, int stride,
                                     int belt_cx, uint8_t glyph_id, int s_pos) {
     if (glyph_id == GLYPH_NONE || glyph_id >= s_min_atlas.count || !s_min_atlas.data) return;
 
-    int cx = belt_cx + (s_pos * sin_fp) / 1024;
-    int cy = MIN_BELT_CY + (s_pos * MIN_COS_FP) / 1024;
+    int cx = belt_cx + fp_div_1024_round(s_pos * sin_fp);
+    int cy = MIN_BELT_CY + fp_div_1024_round(s_pos * MIN_COS_FP);
 
     int dst_x = cx - MIN_GLYPH_W / 2;
     int dst_y = cy - MIN_GLYPH_H / 2;
@@ -1613,8 +1621,8 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
             blit_slanted_belt_glyph(fb_data, stride, rt, sin_fp, belt_cx, seq[seq_idx], s_pos);
 
             int sep_s = s_pos - (MIN_S_PITCH / 2);
-            int sx = belt_cx + (sep_s * sin_fp) / 1024;
-            int sy = MIN_BELT_CY + (sep_s * MIN_COS_FP) / 1024;
+            int sx = belt_cx + fp_div_1024_round(sep_s * sin_fp);
+            int sy = MIN_BELT_CY + fp_div_1024_round(sep_s * MIN_COS_FP);
             for (int k = -4; k <= 4; k++) {
                 int px = sx + k;
                 int s_pix = belt_s_coord(px - belt_cx, sy - MIN_BELT_CY, sin_fp);
