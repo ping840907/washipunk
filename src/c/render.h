@@ -27,9 +27,6 @@ typedef struct {
     uint8_t prev_min_slots[4];
     uint8_t prev_date[7];
 
-    // Next neighbor for weekday vertical belt preview
-    uint8_t next_week[2];
-
     // Minute formatting context for per-belt circular neighbor lookup
     bool min_uppercase;
     bool use_nian_sa;

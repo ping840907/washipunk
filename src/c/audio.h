@@ -5,6 +5,7 @@
 bool audio_init(void);
 void audio_deinit(void);
 void audio_stop(void);
+void audio_sync_resources(bool tread_on, bool gear_on, bool flip_on);
 
 // Play polyphonic mechanical sound effects synchronized to active animation durations.
 // Any duration set to 0 omits that track from the mix; volume is 0..100.

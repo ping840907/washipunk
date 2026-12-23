@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef SPEAKER_MAX_TRACKS
 typedef struct {
     uint8_t *data;
     uint32_t size;
@@ -12,7 +13,6 @@ static PcmClip s_tread_clip;
 static PcmClip s_gear_clip;
 static PcmClip s_flip_clip;
 
-#ifdef SPEAKER_MAX_TRACKS
 static SpeakerSample s_tread_sample;
 static SpeakerSample s_gear_sample;
 static SpeakerSample s_flip_sample;
@@ -22,9 +22,9 @@ static SpeakerNote s_gear_notes[3];
 static SpeakerNote s_flip_notes[1];
 
 static SpeakerTrack s_tracks[3];
-#endif
 
-static bool load_pcm_clip(uint32_t res_id, PcmClip *clip) {
+static bool ensure_pcm_clip(uint32_t res_id, PcmClip *clip) {
+    if (clip->data && clip->size > 0) return true;
     ResHandle rh = resource_get_handle(res_id);
     size_t sz = resource_size(rh);
     if (sz == 0) {
@@ -41,12 +41,23 @@ static bool load_pcm_clip(uint32_t res_id, PcmClip *clip) {
     return true;
 }
 
+static void unload_pcm_clip(PcmClip *clip) {
+    free(clip->data);
+    clip->data = NULL;
+    clip->size = 0;
+}
+#endif
+
 bool audio_init(void) {
+#ifdef SPEAKER_MAX_TRACKS
     bool ok = true;
-    ok &= load_pcm_clip(RESOURCE_ID_SFX_TREAD, &s_tread_clip);
-    ok &= load_pcm_clip(RESOURCE_ID_SFX_GEAR, &s_gear_clip);
-    ok &= load_pcm_clip(RESOURCE_ID_SFX_FLIP, &s_flip_clip);
+    ok &= ensure_pcm_clip(RESOURCE_ID_SFX_TREAD, &s_tread_clip);
+    ok &= ensure_pcm_clip(RESOURCE_ID_SFX_GEAR, &s_gear_clip);
+    ok &= ensure_pcm_clip(RESOURCE_ID_SFX_FLIP, &s_flip_clip);
     return ok;
+#else
+    return true;
+#endif
 }
 
 void audio_stop(void) {
@@ -55,14 +66,33 @@ void audio_stop(void) {
 #endif
 }
 
+void audio_sync_resources(bool tread_on, bool gear_on, bool flip_on) {
+#ifdef SPEAKER_MAX_TRACKS
+    if (!tread_on && !gear_on && !flip_on) {
+        speaker_stop();
+    }
+    if (tread_on) ensure_pcm_clip(RESOURCE_ID_SFX_TREAD, &s_tread_clip);
+    else unload_pcm_clip(&s_tread_clip);
+
+    if (gear_on) ensure_pcm_clip(RESOURCE_ID_SFX_GEAR, &s_gear_clip);
+    else unload_pcm_clip(&s_gear_clip);
+
+    if (flip_on) ensure_pcm_clip(RESOURCE_ID_SFX_FLIP, &s_flip_clip);
+    else unload_pcm_clip(&s_flip_clip);
+#else
+    (void)tread_on;
+    (void)gear_on;
+    (void)flip_on;
+#endif
+}
+
 void audio_deinit(void) {
     audio_stop();
-    free(s_tread_clip.data);
-    free(s_gear_clip.data);
-    free(s_flip_clip.data);
-    memset(&s_tread_clip, 0, sizeof(s_tread_clip));
-    memset(&s_gear_clip, 0, sizeof(s_gear_clip));
-    memset(&s_flip_clip, 0, sizeof(s_flip_clip));
+#ifdef SPEAKER_MAX_TRACKS
+    unload_pcm_clip(&s_tread_clip);
+    unload_pcm_clip(&s_gear_clip);
+    unload_pcm_clip(&s_flip_clip);
+#endif
 }
 
 #ifdef SPEAKER_MAX_TRACKS

@@ -37,7 +37,6 @@ static void compute_target_state(struct tm *t, WatchDisplayState *dst) {
                        s_settings.hour_use_dian, s_settings.hour_pad_zero,
                        s_settings.use_arabic, dst->hour);
     format_weekday_glyphs(t->tm_wday, dst->week);
-    format_weekday_glyphs((t->tm_wday + 1) % 7, dst->next_week);
 
     dst->min_uppercase = s_settings.minute_uppercase;
     dst->use_nian_sa = s_settings.use_nian_sa;
@@ -256,7 +255,17 @@ static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
     refresh_time(tick_time, true);
 }
 
+static void sync_audio_with_settings(void) {
+    bool active = s_settings.animation_enabled &&
+                  s_settings.sound_enabled &&
+                  (s_settings.sound_volume > 0);
+    audio_sync_resources(active && s_settings.sfx_tread_enabled,
+                         active && s_settings.sfx_gear_enabled,
+                         active && s_settings.sfx_flip_enabled);
+}
+
 static void on_settings_changed(void) {
+    sync_audio_with_settings();
     time_t now = time(NULL);
     struct tm *t = localtime(&now);
     refresh_time(t, false);
@@ -293,10 +302,8 @@ static void init(void) {
     if (!render_init()) {
         APP_LOG(APP_LOG_LEVEL_ERROR, "Render init failed");
     }
-    if (!audio_init()) {
-        APP_LOG(APP_LOG_LEVEL_ERROR, "Audio init failed");
-    }
     settings_init(&s_settings, on_settings_changed);
+    sync_audio_with_settings();
 
     s_window = window_create();
     window_set_background_color(s_window, GColorBlack);

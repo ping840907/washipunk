@@ -24,9 +24,12 @@ static GColor read_color_or_default(uint32_t key, uint32_t default_hex) {
 static void handle_bool_tuple(DictionaryIterator *iter, uint32_t key, bool *dst, bool *changed) {
     Tuple *t = dict_find(iter, key);
     if (t) {
-        *dst = (t->value->int32 != 0);
-        persist_write_bool(key, *dst);
-        *changed = true;
+        bool val = (t->value->int32 != 0);
+        if (*dst != val || !persist_exists(key)) {
+            *dst = val;
+            persist_write_bool(key, val);
+            *changed = true;
+        }
     }
 }
 
@@ -37,18 +40,24 @@ static void handle_u8_tuple(DictionaryIterator *iter, uint32_t key, uint8_t *dst
         int32_t v = t->value->int32;
         if (v < min_v) v = min_v;
         if (v > max_v) v = max_v;
-        *dst = (uint8_t)v;
-        persist_write_int(key, v);
-        *changed = true;
+        uint8_t u8 = (uint8_t)v;
+        if (*dst != u8 || !persist_exists(key)) {
+            *dst = u8;
+            persist_write_int(key, v);
+            *changed = true;
+        }
     }
 }
 
 static void handle_color_tuple(DictionaryIterator *iter, uint32_t key, GColor *dst, bool *changed) {
     Tuple *t = dict_find(iter, key);
     if (t) {
-        *dst = GColorFromHEX(t->value->int32);
-        persist_write_int(key, t->value->int32);
-        *changed = true;
+        GColor c = GColorFromHEX(t->value->int32);
+        if (dst->argb != c.argb || !persist_exists(key)) {
+            *dst = c;
+            persist_write_int(key, t->value->int32);
+            *changed = true;
+        }
     }
 }
 

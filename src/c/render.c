@@ -63,6 +63,25 @@ static GlyphAtlas s_week_atlas;
 static GlyphAtlas s_min_atlas;
 static GlyphAtlas s_date_atlas;
 
+// Cached theme resolution (recomputed only when WatchTheme changes)
+static WatchTheme s_cached_theme_key;
+static ResolvedTheme s_cached_rt;
+static bool s_theme_cache_valid = false;
+
+// Precomputed 35x35 atan2_lookup(dy, dx) table for gear radii up to 17px (~2.4 KB BSS, 0 heap)
+#define GEAR_LUT_MAX_R 17
+#define GEAR_LUT_DIM (2 * GEAR_LUT_MAX_R + 1)
+static uint16_t s_gear_atan2_lut[GEAR_LUT_DIM][GEAR_LUT_DIM];
+
+static void init_gear_atan2_lut(void) {
+    for (int dy = -GEAR_LUT_MAX_R; dy <= GEAR_LUT_MAX_R; dy++) {
+        for (int dx = -GEAR_LUT_MAX_R; dx <= GEAR_LUT_MAX_R; dx++) {
+            s_gear_atan2_lut[dy + GEAR_LUT_MAX_R][dx + GEAR_LUT_MAX_R] =
+                (uint16_t)(atan2_lookup((int16_t)dy, (int16_t)dx) & 0xFFFF);
+        }
+    }
+}
+
 static bool load_atlas(uint32_t res_id, GlyphAtlas *atlas,
                        uint16_t w, uint16_t h, uint16_t stride,
                        uint16_t glyph_bytes, uint8_t count) {
@@ -87,6 +106,8 @@ static bool load_atlas(uint32_t res_id, GlyphAtlas *atlas,
 }
 
 bool render_init(void) {
+    init_gear_atan2_lut();
+    s_theme_cache_valid = false;
     bool ok = true;
     ok &= load_atlas(RESOURCE_ID_GLYPH_ATLAS_HOUR, &s_hour_atlas,
                      HOUR_GLYPH_W, HOUR_GLYPH_H, HOUR_GLYPH_STRIDE, HOUR_GLYPH_BYTES, HOUR_GLYPH_COUNT);
@@ -108,6 +129,7 @@ void render_deinit(void) {
     memset(&s_week_atlas, 0, sizeof(s_week_atlas));
     memset(&s_min_atlas, 0, sizeof(s_min_atlas));
     memset(&s_date_atlas, 0, sizeof(s_date_atlas));
+    s_theme_cache_valid = false;
 }
 
 // ==================== 64-Color Theme Interpolation ====================
@@ -127,7 +149,7 @@ static void build_ink_ramp(InkRamp *ramp, uint8_t surface, uint8_t ink) {
     ramp->aa[1] = color_lerp(surface, ink, 1, 3);
     ramp->aa[2] = color_lerp(surface, ink, 2, 3);
     ramp->aa[3] = ink;
-    ramp->dim = color_lerp(surface, ink, 1, 3);
+    ramp->dim = ramp->aa[1];
 }
 
 static void resolve_theme(const WatchTheme *src, ResolvedTheme *rt) {
@@ -173,6 +195,15 @@ static void resolve_theme(const WatchTheme *src, ResolvedTheme *rt) {
     build_ink_ramp(&rt->plaque_ink[1], rt->plaque_mid,  src->minute_text);
     build_ink_ramp(&rt->plaque_ink[2], rt->plaque_lo,   src->minute_text);
     build_ink_ramp(&rt->tread_dim_ink, rt->paper[0],    src->tread_dim_text);
+}
+
+static const ResolvedTheme *get_resolved_theme(const WatchTheme *src) {
+    if (!s_theme_cache_valid || memcmp(&s_cached_theme_key, src, sizeof(WatchTheme)) != 0) {
+        resolve_theme(src, &s_cached_rt);
+        s_cached_theme_key = *src;
+        s_theme_cache_valid = true;
+    }
+    return &s_cached_rt;
 }
 
 // ==================== Easing Helpers ====================
@@ -224,18 +255,15 @@ static void fb_fill_rect(uint8_t *fb_data, int stride, int x, int y, int w, int 
     int y0 = y < 0 ? 0 : y;
     int x1 = (x + w) > SCREEN_W ? SCREEN_W : (x + w);
     int y1 = (y + h) > SCREEN_H ? SCREEN_H : (y + h);
+    if (x0 >= x1 || y0 >= y1) return;
+    if (x0 == 0 && x1 == SCREEN_W && stride == SCREEN_W) {
+        memset(&fb_data[y0 * stride], argb, (size_t)((y1 - y0) * stride));
+        return;
+    }
+    size_t len = (size_t)(x1 - x0);
     for (int py = y0; py < y1; py++) {
-        memset(&fb_data[py * stride + x0], argb, (size_t)(x1 - x0));
+        memset(&fb_data[py * stride + x0], argb, len);
     }
-}
-
-static inline uint8_t washi_shade(const ResolvedTheme *rt, int x, int y, int tier) {
-    if (tier == 0) {
-        uint32_t h = (uint32_t)(x * 73 + y * 139 + (x ^ y) * 19);
-        if ((h & 63) == 0) return rt->paper_speckle;
-        return rt->paper[0];
-    }
-    return rt->paper[tier];
 }
 
 static void draw_washi_rect(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
@@ -244,10 +272,25 @@ static void draw_washi_rect(uint8_t *fb_data, int stride, const ResolvedTheme *r
     int y0 = y < 0 ? 0 : y;
     int x1 = (x + w) > SCREEN_W ? SCREEN_W : (x + w);
     int y1 = (y + h) > SCREEN_H ? SCREEN_H : (y + h);
+    if (x0 >= x1 || y0 >= y1) return;
+
+    // Fast block memset for base paper tone; overlay sparse 1/64 fibers only for tier 0
+    uint8_t base = rt->paper[tier];
+    size_t row_len = (size_t)(x1 - x0);
+    for (int py = y0; py < y1; py++) {
+        memset(&fb_data[py * stride + x0], base, row_len);
+    }
+    if (tier != 0 || rt->paper_speckle == base) {
+        return;
+    }
+    uint8_t speckle = rt->paper_speckle;
     for (int py = y0; py < y1; py++) {
         uint8_t *row = &fb_data[py * stride];
+        int y_term = py * 139;
         for (int px = x0; px < x1; px++) {
-            row[px] = washi_shade(rt, px, py, tier);
+            if (((px * 73 + y_term + (px ^ py) * 19) & 63) == 0) {
+                row[px] = speckle;
+            }
         }
     }
 }
@@ -258,16 +301,19 @@ static void draw_brushed_chassis_bg(uint8_t *fb_data, int stride,
                                     const ResolvedTheme *rt, bool reverse) {
     fb_fill_rect(fb_data, stride, 0, 0, SCREEN_W, SCREEN_H, rt->chassis_bg);
 
-    // Subtle dark machined diagonal brushing (Côtes de Genève feel)
-    // Opposes the active belt slope direction for cross-hatched depth.
+    // Subtle dark machined diagonal brushing (Côtes de Genève feel):
+    // Step directly by 8 pixels instead of testing every pixel (93% fewer iterations).
     uint8_t stripe = rt->mech;
+    if (stripe == rt->chassis_bg) return;
+
     for (int py = 2; py < SCREEN_H - 2; py++) {
         uint8_t *row = fb_data + py * stride;
-        for (int px = 2; px < SCREEN_W - 2; px++) {
-            int band = reverse ? ((px - py) & 7) : ((px + py) & 7);
-            if (band == 0 && ((px ^ py) & 1) == 0) {
-                row[px] = stripe;
-            }
+        // band == 0 requires (px - py) % 8 == 0 (reverse) or (px + py) % 8 == 0 (!reverse),
+        // which automatically implies (px ^ py) & 1 == 0 since 8 is even.
+        int rem = reverse ? (py & 7) : ((-py) & 7);
+        int px_start = 2 + ((rem - 2) & 7);
+        for (int px = px_start; px < SCREEN_W - 2; px += 8) {
+            row[px] = stripe;
         }
     }
 }
@@ -336,9 +382,12 @@ static void draw_gear(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
     int r_pinion = r_hub + 2;
     int r_outer2 = r_outer * r_outer;
     int r_inner2 = r_inner * r_inner;
+    int r_inner_m1_2 = (r_inner - 1) * (r_inner - 1);
     int r_rim2 = r_rim * r_rim;
+    int r_rim_p1_2 = (r_rim + 1) * (r_rim + 1);
     int r_hub2 = r_hub * r_hub;
     int r_pinion2 = r_pinion * r_pinion;
+    bool has_pinion = (r_inner >= 11);
 
     int y0 = cy - r_outer;
     int y1 = cy + r_outer;
@@ -349,12 +398,17 @@ static void draw_gear(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
     if (x0 < 0) x0 = 0;
     if (x1 >= SCREEN_W) x1 = SCREEN_W - 1;
 
+    bool use_lut = (r_outer <= GEAR_LUT_MAX_R);
+
     for (int py = y0; py <= y1; py++) {
         int dy = py - cy;
+        int dy2 = dy * dy;
         uint8_t *row = fb_data + py * stride;
+        const uint16_t *lut_row = use_lut ? s_gear_atan2_lut[dy + GEAR_LUT_MAX_R] : NULL;
+
         for (int px = x0; px <= x1; px++) {
             int dx = px - cx;
-            int d2 = dx * dx + dy * dy;
+            int d2 = dx * dx + dy2;
             if (d2 > r_outer2) continue;
 
             if (d2 <= 3 && ruby_hub) {
@@ -367,12 +421,15 @@ static void draw_gear(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
                 continue;
             }
 
-            int32_t ang = (atan2_lookup((int16_t)dy, (int16_t)dx) + angle_offset) & 0xFFFF;
+            int32_t base_ang = lut_row
+                ? (int32_t)lut_row[dx + GEAR_LUT_MAX_R]
+                : atan2_lookup((int16_t)dy, (int16_t)dx);
+            int32_t ang = (base_ang + angle_offset) & 0xFFFF;
 
             // Stepped inner pinion ring for 2-layer depth
-            if (d2 <= r_pinion2 && r_inner >= 11) {
-                uint32_t pin = (((uint32_t)ang * 8U) >> 15) & 1U;
-                row[px] = (pin == 0U) ? rt->mech_hi : rt->mech_lo;
+            if (has_pinion && d2 <= r_pinion2) {
+                uint32_t pin = (((uint32_t)ang << 3)) >> 15;
+                row[px] = ((pin & 1U) == 0U) ? rt->mech_hi : rt->mech_lo;
                 continue;
             }
 
@@ -383,9 +440,9 @@ static void draw_gear(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
                 }
             } else if (d2 <= r_inner2) {
                 // Beveled rim ring (top-left lit, bottom-right shaded)
-                if (dx + dy < -2 && d2 >= (r_inner - 1) * (r_inner - 1)) {
+                if (dx + dy < -2 && d2 >= r_inner_m1_2) {
                     row[px] = rt->mech_hi;
-                } else if (dx + dy > 2 && d2 <= (r_rim + 1) * (r_rim + 1)) {
+                } else if (dx + dy > 2 && d2 <= r_rim_p1_2) {
                     row[px] = rt->mech_lo;
                 } else {
                     row[px] = rt->mech;
@@ -560,26 +617,45 @@ static void blit_glyph_2bit(uint8_t *fb_data, int stride,
     int x1 = (dst_x + gw) > clip_x1 ? clip_x1 : (dst_x + gw);
     if (x0 < 0) x0 = 0;
     if (x1 > SCREEN_W) x1 = SCREEN_W;
+    if (x0 >= x1 || y0 >= y1) return;
+
+    bool unscaled = (dst_h == gh);
+    uint8_t bg_c = ramp->aa[0];
 
     for (int py = y0; py < y1; py++) {
-        int sy = ((py - dst_y) * gh) / dst_h;
+        int sy = unscaled ? (py - dst_y) : (((py - dst_y) * gh) / dst_h);
         if (sy < 0) sy = 0;
         if (sy >= gh) sy = gh - 1;
         const uint8_t *grow = gdata + sy * gstride;
         uint8_t *fb_row = fb_data + py * stride;
 
-        for (int px = x0; px < x1; px++) {
+        int px = x0;
+        while (px < x1) {
             int sx = px - dst_x;
-            uint8_t level = (grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03;
-            if (level == 0) continue;
-
+            uint8_t packed = grow[sx >> 2];
+            int sub = sx & 3;
+            int chunk = 4 - sub;
+            if (px + chunk > x1) chunk = x1 - px;
+            if (packed == 0) {
+                px += chunk;
+                continue;
+            }
+            packed >>= (sub << 1);
             if (dim) {
-                uint8_t c = ramp->aa[level];
-                if (c != ramp->aa[0]) {
-                    fb_row[px] = c;
+                for (int k = 0; k < chunk; k++, px++, packed >>= 2) {
+                    uint8_t level = packed & 0x03;
+                    if (level != 0) {
+                        uint8_t c = ramp->aa[level];
+                        if (c != bg_c) fb_row[px] = c;
+                    }
                 }
             } else {
-                fb_row[px] = ramp->aa[level];
+                for (int k = 0; k < chunk; k++, px++, packed >>= 2) {
+                    uint8_t level = packed & 0x03;
+                    if (level != 0) {
+                        fb_row[px] = ramp->aa[level];
+                    }
+                }
             }
         }
     }
@@ -909,12 +985,15 @@ static void draw_slanted_roller(uint8_t *fb_data, int stride,
     for (int py = y0; py <= y1; py++) {
         int dy = py - MIN_BELT_CY;
         uint8_t *fb_row = fb_data + py * stride;
-        for (int px = x0; px <= x1; px++) {
-            int dx = px - belt_cx;
-            int rs = belt_s_coord(dx, dy, sin_fp) - s_start;
+        int dx0 = x0 - belt_cx;
+        int s_acc = dx0 * sin_fp + dy * MIN_COS_FP + 512;
+        int d_acc = dx0 * MIN_COS_FP - dy * sin_fp + 512;
+
+        for (int px = x0; px <= x1; px++, s_acc += sin_fp, d_acc += MIN_COS_FP) {
+            int rs = (s_acc >> 10) - s_start;
             if (rs < 0 || rs >= MIN_ROLLER_THICK) continue;
 
-            int d_perp = belt_d_coord(dx, dy, sin_fp);
+            int d_perp = d_acc >> 10;
             int abs_d = d_perp < 0 ? -d_perp : d_perp;
 
             if (abs_d <= MIN_EDGE_W) {
@@ -949,8 +1028,10 @@ static void blit_slanted_belt_glyph(uint8_t *fb_data, int stride,
     int y1 = (dst_y + MIN_GLYPH_H) > SCREEN_H ? SCREEN_H : (dst_y + MIN_GLYPH_H);
     int x0 = dst_x < 0 ? 0 : dst_x;
     int x1 = (dst_x + MIN_GLYPH_W) > SCREEN_W ? SCREEN_W : (dst_x + MIN_GLYPH_W);
+    if (x0 >= x1 || y0 >= y1) return;
 
     const uint8_t *gdata = s_min_atlas.data + (size_t)glyph_id * s_min_atlas.glyph_bytes;
+    uint8_t dim_bg = rt->tread_dim_ink.aa[0];
 
     for (int py = y0; py < y1; py++) {
         int sy = py - dst_y;
@@ -958,24 +1039,26 @@ static void blit_slanted_belt_glyph(uint8_t *fb_data, int stride,
         uint8_t *fb_row = fb_data + py * stride;
         int dy = py - MIN_BELT_CY;
         bool in_aperture = (py >= MIN_AP_Y0 && py < MIN_AP_Y1);
+        int dx0 = x0 - belt_cx;
+        int s_acc = dx0 * sin_fp + dy * MIN_COS_FP + 512;
+        int d_acc = dx0 * MIN_COS_FP - dy * sin_fp + 512;
 
-        for (int px = x0; px < x1; px++) {
-            int dx = px - belt_cx;
-            int d_perp = belt_d_coord(dx, dy, sin_fp);
-            if (d_perp < -16 || d_perp > 16) continue;
-
-            int s_pix = belt_s_coord(dx, dy, sin_fp);
-            if (s_pix < -MIN_HALF_L || s_pix > MIN_HALF_L) continue;
-
+        for (int px = x0; px < x1; px++, s_acc += sin_fp, d_acc += MIN_COS_FP) {
             int sx = px - dst_x;
             uint8_t level = (grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03;
             if (level == 0) continue;
+
+            int d_perp = d_acc >> 10;
+            if (d_perp < -16 || d_perp > 16) continue;
+
+            int s_pix = s_acc >> 10;
+            if (s_pix < -MIN_HALF_L || s_pix > MIN_HALF_L) continue;
 
             if (in_aperture) {
                 fb_row[px] = rt->min_ink.aa[level];
             } else {
                 uint8_t c = rt->tread_dim_ink.aa[level];
-                if (c != rt->tread_dim_ink.aa[0]) {
+                if (c != dim_bg) {
                     fb_row[px] = c;
                 }
             }
@@ -1032,10 +1115,14 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
             if (x1 > SCREEN_W) x1 = SCREEN_W;
 
             uint8_t *fb_row = fb_data + py * stride;
-            for (int px = x0; px < x1; px++) {
-                int dx = px - belt_cx;
-                int s_pix = belt_s_coord(dx, dy, sin_fp);
-                int d_perp = belt_d_coord(dx, dy, sin_fp);
+            int dx0 = x0 - belt_cx;
+            int s_acc = dx0 * sin_fp + dy * MIN_COS_FP + 512;
+            int d_acc = dx0 * MIN_COS_FP - dy * sin_fp + 512;
+            int y_hash = py * 139;
+
+            for (int px = x0; px < x1; px++, s_acc += sin_fp, d_acc += MIN_COS_FP) {
+                int s_pix = s_acc >> 10;
+                int d_perp = d_acc >> 10;
                 int abs_s = s_pix < 0 ? -s_pix : s_pix;
                 int abs_d = d_perp < 0 ? -d_perp : d_perp;
 
@@ -1077,7 +1164,7 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
                 }
                 // Subtle darker brushed-metal nameplate surface derived from paper color
                 else {
-                    uint32_t h = (uint32_t)(px * 73 + py * 139 + (px ^ py) * 19);
+                    uint32_t h = (uint32_t)(px * 73 + y_hash + (px ^ py) * 19);
                     if ((h & 63) == 0) {
                         fb_row[px] = rt->plaque_lo;
                     } else if ((s_pix & 7) == 0 && (d_perp & 3) == 0) {
@@ -1115,18 +1202,21 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
                 const uint8_t *grow = gdata + sy * MIN_GLYPH_STRIDE;
                 uint8_t *fb_row = fb_data + py * stride;
                 int dy = py - MIN_BELT_CY;
+                int dx0 = x0 - belt_cx;
+                int s_acc = dx0 * sin_fp + dy * MIN_COS_FP + 512;
+                int d_acc = dx0 * MIN_COS_FP - dy * sin_fp + 512;
 
-                for (int px = x0; px < x1; px++) {
-                    int dx = px - belt_cx;
-                    int d_perp = belt_d_coord(dx, dy, sin_fp);
-                    if (d_perp < -(MIN_PLAQUE_HALF_W - 4) || d_perp > (MIN_PLAQUE_HALF_W - 4)) continue;
-
-                    int s_pix = belt_s_coord(dx, dy, sin_fp);
-                    if (s_pix < -(MIN_PLAQUE_HALF_L - 4) || s_pix > (MIN_PLAQUE_HALF_L - 4)) continue;
-
+                for (int px = x0; px < x1; px++, s_acc += sin_fp, d_acc += MIN_COS_FP) {
                     int sx = px - dst_x;
                     uint8_t level = (grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03;
                     if (level == 0) continue;
+
+                    int d_perp = d_acc >> 10;
+                    if (d_perp < -(MIN_PLAQUE_HALF_W - 4) || d_perp > (MIN_PLAQUE_HALF_W - 4)) continue;
+
+                    int s_pix = s_acc >> 10;
+                    if (s_pix < -(MIN_PLAQUE_HALF_L - 4) || s_pix > (MIN_PLAQUE_HALF_L - 4)) continue;
+
                     fb_row[px] = rt->plaque_ink[0].aa[level];
                 }
             }
@@ -1170,6 +1260,20 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
         gdata = s_min_atlas.data + (size_t)active_glyph * s_min_atlas.glyph_bytes;
     }
 
+    // Precompute 1D tables indexed by d_perp in [-32..32] to eliminate per-pixel divisions
+    int8_t s_half_lut[65];
+    int8_t d_orig_lut[65];
+    for (int d = -32; d <= 32; d++) {
+        int sh = MIN_PLAQUE_HALF_L +
+            (d * persp_sign * sin_val * 3) / (MIN_PLAQUE_HALF_W * TRIG_MAX_RATIO);
+        if (sh < MIN_PLAQUE_HALF_L - 4) sh = MIN_PLAQUE_HALF_L - 4;
+        if (sh > MIN_PLAQUE_HALF_L + 4) sh = MIN_PLAQUE_HALF_L + 4;
+        s_half_lut[d + 32] = (int8_t)sh;
+        d_orig_lut[d + 32] = (cur_half_w > 0)
+            ? (int8_t)((d * MIN_PLAQUE_HALF_W) / cur_half_w)
+            : 0;
+    }
+
     for (int py = scan_y0; py < scan_y1; py++) {
         int dy = py - MIN_BELT_CY;
         int xc_est = belt_cx + (dy * sin_fp) / MIN_COS_FP;
@@ -1179,10 +1283,14 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
         if (x1 > SCREEN_W) x1 = SCREEN_W;
 
         uint8_t *fb_row = fb_data + py * stride;
-        for (int px = x0; px < x1; px++) {
-            int dx = px - belt_cx;
-            int s_pix = belt_s_coord(dx, dy, sin_fp);
-            int d_perp = belt_d_coord(dx, dy, sin_fp);
+        int dx0 = x0 - belt_cx;
+        int s_acc = dx0 * sin_fp + dy * MIN_COS_FP + 512;
+        int d_acc = dx0 * MIN_COS_FP - dy * sin_fp + 512;
+        int y_hash = py * 139;
+
+        for (int px = x0; px < x1; px++, s_acc += sin_fp, d_acc += MIN_COS_FP) {
+            int s_pix = s_acc >> 10;
+            int d_perp = d_acc >> 10;
             int abs_s = s_pix < 0 ? -s_pix : s_pix;
             int abs_d = d_perp < 0 ? -d_perp : d_perp;
 
@@ -1201,11 +1309,9 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
                 }
             }
 
-            // 3D perspective keystone along tilted axis: near side slightly taller, far side shorter
-            int s_half_eff = MIN_PLAQUE_HALF_L +
-                (d_perp * persp_sign * sin_val * 3) / (MIN_PLAQUE_HALF_W * TRIG_MAX_RATIO);
-            if (s_half_eff < MIN_PLAQUE_HALF_L - 4) s_half_eff = MIN_PLAQUE_HALF_L - 4;
-            if (s_half_eff > MIN_PLAQUE_HALF_L + 4) s_half_eff = MIN_PLAQUE_HALF_L + 4;
+            int s_half_eff = (d_perp >= -32 && d_perp <= 32)
+                ? (int)s_half_lut[d_perp + 32]
+                : MIN_PLAQUE_HALF_L;
 
             // Visible 3D metallic thickness slab on the receding side
             bool on_edge_slab = false;
@@ -1242,6 +1348,8 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
                 fb_row[px] = GColorBlackARGB8;
                 continue;
             }
+            int d_orig = (int)d_orig_lut[d_perp + 32];
+            int s_orig = (s_pix * MIN_PLAQUE_HALF_L) / s_half_eff;
             int groove_s = s_half_eff - 3;
             if (cur_half_w >= 4 && (s_pix == -s_half_eff + 1 || d_perp == -cur_half_w + 1)) {
                 if (s_pix >= s_half_eff - (has_bevel2 ? 2 : 1) ||
@@ -1263,12 +1371,12 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
                 fb_row[px] = (s_pix == -groove_s || d_perp == -groove_d)
                     ? face_lo : face_hi;
             } else {
-                uint32_t h = (uint32_t)(px * 73 + py * 139 + (px ^ py) * 19);
+                uint32_t h = (uint32_t)(px * 73 + y_hash + (px ^ py) * 19);
                 if (tier == 0 && (h & 63) == 0) {
                     fb_row[px] = rt->plaque_lo;
                 } else if (cur_half_w >= 6 &&
-                           (((s_pix * MIN_PLAQUE_HALF_L) / s_half_eff) & 7) == 0 &&
-                           (((d_perp * MIN_PLAQUE_HALF_W) / cur_half_w) & 3) == 0) {
+                           (s_orig & 7) == 0 &&
+                           (d_orig & 3) == 0) {
                     fb_row[px] = face_mid;
                 } else {
                     fb_row[px] = face_base;
@@ -1277,8 +1385,6 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
 
             // Obliquely foreshortened glyph mapped onto the rotating tilted plaque face
             if (gdata && abs_d <= cur_half_w - 2 && abs_s <= s_half_eff - 3) {
-                int d_orig = (d_perp * MIN_PLAQUE_HALF_W) / cur_half_w;
-                int s_orig = (s_pix * MIN_PLAQUE_HALF_L) / s_half_eff;
                 int dx_orig = (s_orig * sin_fp + d_orig * MIN_COS_FP + 512) >> 10;
                 int dy_orig = (s_orig * MIN_COS_FP - d_orig * sin_fp + 512) >> 10;
                 int sx = dx_orig + MIN_GLYPH_W / 2;
@@ -1349,13 +1455,15 @@ static void draw_plaque_swivel_bearings(uint8_t *fb_data, int stride,
         for (int py = y0; py <= y1; py++) {
             int dy = py - MIN_BELT_CY;
             uint8_t *fb_row = fb_data + py * stride;
-            for (int px = x0; px <= x1; px++) {
-                int dx = px - belt_cx;
-                int s_pix = belt_s_coord(dx, dy, sin_fp);
-                int s_out = s_pix * sign;
+            int dx0 = x0 - belt_cx;
+            int s_acc = dx0 * sin_fp + dy * MIN_COS_FP + 512;
+            int d_acc = dx0 * MIN_COS_FP - dy * sin_fp + 512;
+
+            for (int px = x0; px <= x1; px++, s_acc += sin_fp, d_acc += MIN_COS_FP) {
+                int s_out = (s_acc >> 10) * sign;
                 if (s_out < MIN_PLAQUE_HALF_L || s_out > 52) continue;
 
-                int d_perp = belt_d_coord(dx, dy, sin_fp);
+                int d_perp = d_acc >> 10;
                 int abs_d = d_perp < 0 ? -d_perp : d_perp;
                 if (abs_d > 9) continue;
 
@@ -1550,15 +1658,24 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
                                      bool uppercase, bool use_nian_sa,
                                      bool pad_zero, bool use_arabic,
                                      bool min_zheng_ban, int anim_p) {
-    int steps = render_min_belt_steps(belt_idx, prev_g, curr_g,
-                                      uppercase, use_nian_sa, pad_zero,
-                                      use_arabic, min_zheng_ban);
+    uint8_t seq[16];
+    int len = get_belt_track(belt_idx, uppercase, use_nian_sa, pad_zero,
+                             use_arabic, min_zheng_ban, seq);
+    int idx_curr = find_in_track(seq, len, curr_g);
+    int steps = 0;
+    if (anim_p < 1000 && prev_g != curr_g) {
+        int idx_prev = find_in_track(seq, len, prev_g);
+        steps = (idx_curr - idx_prev + len) % len;
+    }
     int offset_s = calc_unidir_offset(steps, MIN_S_PITCH, anim_p);
 
     int scan_y0 = MIN_BELT_CY - MIN_SCAN_HALF_Y;
     int scan_y1 = MIN_BELT_CY + MIN_SCAN_HALF_Y;
     if (scan_y0 < 0) scan_y0 = 0;
     if (scan_y1 > SCREEN_H) scan_y1 = SCREEN_H;
+
+    uint8_t paper0 = rt->paper[0];
+    uint8_t speckle = rt->paper_speckle;
 
     for (int py = scan_y0; py < scan_y1; py++) {
         int dy = py - MIN_BELT_CY;
@@ -1569,20 +1686,24 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
         if (x1 > SCREEN_W) x1 = SCREEN_W;
 
         uint8_t *fb_row = fb_data + py * stride;
+        int dx0 = x0 - belt_cx;
+        int s_acc = dx0 * sin_fp + dy * MIN_COS_FP + 512;
+        int d_acc = dx0 * MIN_COS_FP - dy * sin_fp + 512;
+        int y_hash = py * 139;
 
-        for (int px = x0; px < x1; px++) {
-            int dx = px - belt_cx;
-            int s_pix = belt_s_coord(dx, dy, sin_fp);
+        for (int px = x0; px < x1; px++, s_acc += sin_fp, d_acc += MIN_COS_FP) {
+            int s_pix = s_acc >> 10;
             if (s_pix < -MIN_HALF_L || s_pix > MIN_HALF_L) continue;
 
-            int d_perp = belt_d_coord(dx, dy, sin_fp);
+            int d_perp = d_acc >> 10;
             int abs_d = d_perp < 0 ? -d_perp : d_perp;
 
             if (abs_d <= MIN_HALF_W) {
                 if ((abs_d == 17 || abs_d == 18) && (((s_pix - offset_s) & 7) < 2)) {
                     fb_row[px] = rt->chassis_bg;
                 } else {
-                    fb_row[px] = washi_shade(rt, px, py, 0);
+                    fb_row[px] = (((px * 73 + y_hash + (px ^ py) * 19) & 63) == 0)
+                        ? speckle : paper0;
                 }
             } else if (abs_d == MIN_EDGE_W) {
                 fb_row[px] = rt->mech;
@@ -1591,11 +1712,6 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
             }
         }
     }
-
-    uint8_t seq[16];
-    int len = get_belt_track(belt_idx, uppercase, use_nian_sa, pad_zero,
-                             use_arabic, min_zheng_ban, seq);
-    int idx_curr = find_in_track(seq, len, curr_g);
 
     if (use_arabic && belt_idx == 0) {
         int mark_s[4] = { -35, -19, 19, 35 };
@@ -1724,15 +1840,14 @@ void render_draw(GContext *ctx, const WatchDisplayState *state) {
     uint8_t *fb_data = gbitmap_get_data(fb);
     int stride = gbitmap_get_bytes_per_row(fb);
 
-    ResolvedTheme rt;
-    resolve_theme(&state->theme, &rt);
+    const ResolvedTheme *rt = get_resolved_theme(&state->theme);
 
-    draw_mechanical_chassis(fb_data, stride, state, &rt);
-    draw_hour_section(fb_data, stride, state, &rt);
-    draw_weekday_tread(fb_data, stride, state, &rt);
-    draw_minute_treads(fb_data, stride, state, &rt);
-    draw_date_section(fb_data, stride, state, &rt);
-    draw_case_bezel(fb_data, stride, &rt);
+    draw_mechanical_chassis(fb_data, stride, state, rt);
+    draw_hour_section(fb_data, stride, state, rt);
+    draw_weekday_tread(fb_data, stride, state, rt);
+    draw_minute_treads(fb_data, stride, state, rt);
+    draw_date_section(fb_data, stride, state, rt);
+    draw_case_bezel(fb_data, stride, rt);
 
     graphics_release_frame_buffer(ctx, fb);
 }
