@@ -60,6 +60,12 @@
     "resources": {
       "media": [
         {
+          "type": "bitmap",
+          "name": "MENU_ICON",
+          "file": "images/menu_icon.png",
+          "menuIcon": true
+        },
+        {
           "type": "raw",
           "name": "GLYPH_ATLAS_HOUR",
           "file": "data/hour_atlas.bin"

@@ -56,6 +56,7 @@ typedef struct {
     InkRamp plaque_ink[3]; // per flip angle tier
     InkRamp date_ink[3]; // per tilt tier
     InkRamp tread_dim_ink; // custom color for exposed non-current tread glyphs
+    InkRamp tread_dim_shadow_ink[2]; // darkened dim ink on tread end-of-belt curvature shadows
 } ResolvedTheme;
 
 static GlyphAtlas s_hour_atlas;
@@ -195,6 +196,10 @@ static void resolve_theme(const WatchTheme *src, ResolvedTheme *rt) {
     build_ink_ramp(&rt->plaque_ink[1], rt->plaque_mid,  src->minute_text);
     build_ink_ramp(&rt->plaque_ink[2], rt->plaque_lo,   src->minute_text);
     build_ink_ramp(&rt->tread_dim_ink, rt->paper[0],    src->tread_dim_text);
+    build_ink_ramp(&rt->tread_dim_shadow_ink[0], rt->paper[1],
+                   color_lerp(src->tread_dim_text, GColorBlackARGB8, 1, 3));
+    build_ink_ramp(&rt->tread_dim_shadow_ink[1], rt->paper[2],
+                   color_lerp(src->tread_dim_text, GColorBlackARGB8, 2, 3));
 }
 
 static const ResolvedTheme *get_resolved_theme(const WatchTheme *src) {
@@ -957,6 +962,32 @@ static void draw_weekday_tread(uint8_t *fb_data, int stride,
     fb_fill_rect(fb_data, stride, belt_x0 + 2, belt_y0, belt_x1 - belt_x0, belt_y1 - belt_y0, GColorBlackARGB8);
 
     draw_washi_rect(fb_data, stride, rt, belt_x0, belt_y0, belt_x1 - belt_x0, belt_y1 - belt_y0, 0);
+
+    // Top & bottom roller-curvature roll-off shadows (6px smooth dithered gradient)
+    uint8_t p0 = rt->paper[0];
+    uint8_t p1 = rt->paper[1];
+    uint8_t p2 = rt->paper[2];
+    for (int edge = 0; edge < 6; edge++) {
+        int ys[2] = { belt_y0 + edge, belt_y1 - 1 - edge };
+        for (int s = 0; s < 2; s++) {
+            int py = ys[s];
+            uint8_t *row = fb_data + py * stride;
+            if (edge <= 1) {
+                memset(row + belt_x0, p2, (size_t)(belt_x1 - belt_x0));
+            } else if (edge == 2) {
+                for (int px = belt_x0; px < belt_x1; px++) {
+                    row[px] = ((px ^ py) & 1) ? p2 : p1;
+                }
+            } else if (edge <= 4) {
+                memset(row + belt_x0, p1, (size_t)(belt_x1 - belt_x0));
+            } else {
+                for (int px = belt_x0; px < belt_x1; px++) {
+                    row[px] = ((px ^ py) & 1) ? p1 : p0;
+                }
+            }
+        }
+    }
+
     fb_fill_rect(fb_data, stride, belt_x0 - 1, belt_y0, 1, belt_y1 - belt_y0, rt->mech);
     fb_fill_rect(fb_data, stride, belt_x1, belt_y0, 1, belt_y1 - belt_y0, rt->mech);
 
@@ -986,18 +1017,29 @@ static void draw_weekday_tread(uint8_t *fb_data, int stride,
         for (int g = 0; g < 2; g++) {
             int gy = cys[g] - WEEK_GLYPH_H / 2;
             if (gy + WEEK_GLYPH_H <= belt_y0 || gy >= belt_y1) continue;
+            // Top roller shadow zone: deep (belt_y0..+2) + mid (+2..win_y0)
             blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
                             glyph_x, gy, WEEK_GLYPH_H,
-                            belt_x0 + 3, belt_y0, belt_x1 - 3, win_y0,
-                            &rt->tread_dim_ink, true);
+                            belt_x0 + 3, belt_y0, belt_x1 - 3, belt_y0 + 2,
+                            &rt->tread_dim_shadow_ink[1], true);
+            blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
+                            glyph_x, gy, WEEK_GLYPH_H,
+                            belt_x0 + 3, belt_y0 + 2, belt_x1 - 3, win_y0,
+                            &rt->tread_dim_shadow_ink[0], true);
+            // Center active reading window
             blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
                             glyph_x, gy, WEEK_GLYPH_H,
                             belt_x0 + 3, win_y0, belt_x1 - 3, win_y1,
                             &rt->date_ink[0], false);
+            // Bottom roller shadow zone: mid (win_y1..belt_y1-2) + deep (belt_y1-2..belt_y1)
             blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
                             glyph_x, gy, WEEK_GLYPH_H,
-                            belt_x0 + 3, win_y1, belt_x1 - 3, belt_y1,
-                            &rt->tread_dim_ink, true);
+                            belt_x0 + 3, win_y1, belt_x1 - 3, belt_y1 - 2,
+                            &rt->tread_dim_shadow_ink[0], true);
+            blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
+                            glyph_x, gy, WEEK_GLYPH_H,
+                            belt_x0 + 3, belt_y1 - 2, belt_x1 - 3, belt_y1,
+                            &rt->tread_dim_shadow_ink[1], true);
         }
 
         int sep_y = 15 + base_y;
@@ -1200,7 +1242,6 @@ static void blit_slanted_belt_glyph(uint8_t *fb_data, int stride,
     if (x0 >= x1 || y0 >= y1) return;
 
     const uint8_t *gdata = s_min_atlas.data + (size_t)glyph_id * s_min_atlas.glyph_bytes;
-    uint8_t dim_bg = rt->tread_dim_ink.aa[0];
 
     for (int py = y0; py < y1; py++) {
         int sy = py - dst_y;
@@ -1221,13 +1262,18 @@ static void blit_slanted_belt_glyph(uint8_t *fb_data, int stride,
             if (d_perp < -16 || d_perp > 16) continue;
 
             int s_pix = s_acc >> 10;
-            if (s_pix < -MIN_HALF_L || s_pix > MIN_HALF_L) continue;
+            int abs_s = s_pix < 0 ? -s_pix : s_pix;
+            if (abs_s > MIN_HALF_L) continue;
 
             if (in_aperture) {
                 fb_row[px] = rt->min_ink.aa[level];
             } else {
-                uint8_t c = rt->tread_dim_ink.aa[level];
-                if (c != dim_bg) {
+                int edge_dist = MIN_HALF_L - abs_s;
+                const InkRamp *ramp = (edge_dist <= 1) ? &rt->tread_dim_shadow_ink[1]
+                                    : (edge_dist <= 5) ? &rt->tread_dim_shadow_ink[0]
+                                                       : &rt->tread_dim_ink;
+                uint8_t c = ramp->aa[level];
+                if (c != ramp->aa[0]) {
                     fb_row[px] = c;
                 }
             }
@@ -1965,6 +2011,8 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
     if (scan_y1 > SCREEN_H) scan_y1 = SCREEN_H;
 
     uint8_t paper0 = rt->paper[0];
+    uint8_t paper1 = rt->paper[1];
+    uint8_t paper2 = rt->paper[2];
     uint8_t speckle = rt->paper_speckle;
 
     for (int py = scan_y0; py < scan_y1; py++) {
@@ -1983,7 +2031,8 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
 
         for (int px = x0; px < x1; px++, s_acc += sin_fp, d_acc += MIN_COS_FP) {
             int s_pix = s_acc >> 10;
-            if (s_pix < -MIN_HALF_L || s_pix > MIN_HALF_L) continue;
+            int abs_s = s_pix < 0 ? -s_pix : s_pix;
+            if (abs_s > MIN_HALF_L) continue;
 
             int d_perp = d_acc >> 10;
             int abs_d = d_perp < 0 ? -d_perp : d_perp;
@@ -1992,8 +2041,19 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
                 if ((abs_d == 17 || abs_d == 18) && (((s_pix - offset_s) & 7) < 2)) {
                     fb_row[px] = rt->chassis_bg;
                 } else {
-                    fb_row[px] = (((px * 73 + y_hash + (px ^ py) * 19) & 63) == 0)
-                        ? speckle : paper0;
+                    int edge_dist = MIN_HALF_L - abs_s;
+                    if (edge_dist <= 1) {
+                        fb_row[px] = paper2;
+                    } else if (edge_dist == 2) {
+                        fb_row[px] = ((px ^ py) & 1) ? paper2 : paper1;
+                    } else if (edge_dist <= 5) {
+                        fb_row[px] = paper1;
+                    } else if (edge_dist <= 7) {
+                        fb_row[px] = ((px ^ py) & 1) ? paper1 : paper0;
+                    } else {
+                        fb_row[px] = (((px * 73 + y_hash + (px ^ py) * 19) & 63) == 0)
+                            ? speckle : paper0;
+                    }
                 }
             } else if (abs_d == MIN_EDGE_W) {
                 fb_row[px] = rt->mech;
