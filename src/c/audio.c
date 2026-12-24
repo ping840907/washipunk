@@ -48,18 +48,6 @@ static void unload_pcm_clip(PcmClip *clip) {
 }
 #endif
 
-bool audio_init(void) {
-#ifdef SPEAKER_MAX_TRACKS
-    bool ok = true;
-    ok &= ensure_pcm_clip(RESOURCE_ID_SFX_TREAD, &s_tread_clip);
-    ok &= ensure_pcm_clip(RESOURCE_ID_SFX_GEAR, &s_gear_clip);
-    ok &= ensure_pcm_clip(RESOURCE_ID_SFX_FLIP, &s_flip_clip);
-    return ok;
-#else
-    return true;
-#endif
-}
-
 void audio_stop(void) {
 #ifdef SPEAKER_MAX_TRACKS
     speaker_stop();

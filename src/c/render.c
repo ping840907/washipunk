@@ -1302,6 +1302,11 @@ int render_plaque_steps(uint8_t prev_face, uint8_t target_face) {
     return (int)(((target_face & 3) - (prev_face & 3) + 4) & 3);
 }
 
+int render_plaque_duration_ms(int steps) {
+    if (steps <= 0) return 0;
+    return 2 * PLAQUE_RETRACT_MS + steps * PLAQUE_STEP_MS;
+}
+
 typedef struct {
     int d0;
     int d1;
@@ -1488,8 +1493,8 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
     uint8_t faces[4];
     get_plaque_faces(min_zheng_ban, min_ke, faces);
 
-    int pdur = 220 + steps * 340;
-    int p_ret = (110 * 1000) / pdur;
+    int pdur = render_plaque_duration_ms(steps);
+    int p_ret = (PLAQUE_RETRACT_MS * 1000) / pdur;
     int retract_p = 0;
     int flip_p = 0;
     compute_retract_flip_phase(anim_p, p_ret, &retract_p, &flip_p);
@@ -1706,8 +1711,8 @@ static void draw_plaque_swivel_bearings(uint8_t *fb_data, int stride,
     bool rotating = false;
 
     if (flipping) {
-        int pdur = 220 + steps * 340;
-        int p_ret = (110 * 1000) / pdur;
+        int pdur = render_plaque_duration_ms(steps);
+        int p_ret = (PLAQUE_RETRACT_MS * 1000) / pdur;
         int retract_p = 0;
         int flip_p = 0;
         compute_retract_flip_phase(anim_p, p_ret, &retract_p, &flip_p);

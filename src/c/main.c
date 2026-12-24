@@ -135,7 +135,9 @@ static void anim_timer_cb(void *context) {
         memcpy(s_state.prev_date, s_state.date, sizeof(s_state.date));
     }
 
-    layer_mark_dirty(s_canvas_layer);
+    if (s_canvas_layer) {
+        layer_mark_dirty(s_canvas_layer);
+    }
 
     if (any_anim_active(&s_state)) {
         s_anim_timer = app_timer_register(ANIM_STEP_MS, anim_timer_cb, NULL);
@@ -166,7 +168,9 @@ static void refresh_time(struct tm *t, bool animate) {
         settle_previous_state(&s_state);
         settle_all_anims(&s_state);
         s_initialized = true;
-        layer_mark_dirty(s_canvas_layer);
+        if (s_canvas_layer) {
+            layer_mark_dirty(s_canvas_layer);
+        }
         return;
     }
 
@@ -225,7 +229,7 @@ static void refresh_time(struct tm *t, bool animate) {
         }
         int psteps = render_plaque_steps(s_state.plaque_face, next_st.plaque_face);
         if (psteps > 0) {
-            int pdur = 220 + psteps * 340;
+            int pdur = render_plaque_duration_ms(psteps);
             s_min_anim_dur[3] = pdur;
             next_st.prev_plaque_face = s_state.plaque_face;
             next_st.prev_min_slots[3] = s_state.min_slots[3];
@@ -264,7 +268,9 @@ static void refresh_time(struct tm *t, bool animate) {
         audio_stop();
     }
 
-    layer_mark_dirty(s_canvas_layer);
+    if (s_canvas_layer) {
+        layer_mark_dirty(s_canvas_layer);
+    }
 }
 
 static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
