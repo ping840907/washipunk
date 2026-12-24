@@ -7,7 +7,7 @@
 #include "glyph_atlas.h"
 
 #define ANIM_STEP_MS 33
-#define ANIM_DURATION_MS 420
+#define ANIM_DURATION_MS 540
 
 static Window *s_window;
 static Layer *s_canvas_layer;
@@ -225,7 +225,7 @@ static void refresh_time(struct tm *t, bool animate) {
         }
         int psteps = render_plaque_steps(s_state.plaque_face, next_st.plaque_face);
         if (psteps > 0) {
-            int pdur = psteps * 360;
+            int pdur = 220 + psteps * 340;
             s_min_anim_dur[3] = pdur;
             next_st.prev_plaque_face = s_state.plaque_face;
             next_st.prev_min_slots[3] = s_state.min_slots[3];

@@ -664,6 +664,97 @@ static void blit_glyph_2bit(uint8_t *fb_data, int stride,
     }
 }
 
+static void blit_glyph_2bit_scaled(uint8_t *fb_data, int stride,
+                                   const GlyphAtlas *atlas, uint8_t glyph_id,
+                                   int dst_x, int dst_y, int dst_w, int dst_h,
+                                   int clip_x0, int clip_y0, int clip_x1, int clip_y1,
+                                   const InkRamp *ramp, bool dim) {
+    if (!atlas->data || glyph_id == GLYPH_NONE || glyph_id >= atlas->count ||
+        dst_w <= 0 || dst_h <= 0) {
+        return;
+    }
+    if (dst_w == atlas->width) {
+        blit_glyph_2bit(fb_data, stride, atlas, glyph_id,
+                        dst_x, dst_y, dst_h,
+                        clip_x0, clip_y0, clip_x1, clip_y1,
+                        ramp, dim);
+        return;
+    }
+
+    const uint8_t *gdata = atlas->data + (size_t)glyph_id * atlas->glyph_bytes;
+    int gw = atlas->width;
+    int gh = atlas->height;
+    int gstride = atlas->stride;
+
+    int y0 = dst_y < clip_y0 ? clip_y0 : dst_y;
+    int y1 = (dst_y + dst_h) > clip_y1 ? clip_y1 : (dst_y + dst_h);
+    if (y0 < 0) y0 = 0;
+    if (y1 > SCREEN_H) y1 = SCREEN_H;
+
+    int x0 = dst_x < clip_x0 ? clip_x0 : dst_x;
+    int x1 = (dst_x + dst_w) > clip_x1 ? clip_x1 : (dst_x + dst_w);
+    if (x0 < 0) x0 = 0;
+    if (x1 > SCREEN_W) x1 = SCREEN_W;
+    if (x0 >= x1 || y0 >= y1) return;
+
+    uint8_t bg_c = ramp->aa[0];
+
+    for (int py = y0; py < y1; py++) {
+        int sy = ((py - dst_y) * gh) / dst_h;
+        if (sy < 0) sy = 0;
+        if (sy >= gh) sy = gh - 1;
+        const uint8_t *grow = gdata + sy * gstride;
+        uint8_t *fb_row = fb_data + py * stride;
+
+        for (int px = x0; px < x1; px++) {
+            int sx = ((px - dst_x) * gw) / dst_w;
+            if (sx < 0) sx = 0;
+            if (sx >= gw) sx = gw - 1;
+            uint8_t level = (grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03;
+            if (level != 0) {
+                uint8_t c = ramp->aa[level];
+                if (!dim || c != bg_c) {
+                    fb_row[px] = c;
+                }
+            }
+        }
+    }
+}
+
+// 3-phase mechanical prism clearance curve:
+//   [0, p_ret)           : retract into recessed chassis bay (retract_p 0 -> 1000, flip_p = 0)
+//   [p_ret, 1000-p_ret]  : rotate freely while recessed      (retract_p = 1000,    flip_p 0 -> 1000)
+//   (1000-p_ret, 1000]   : rise back flush with surface      (retract_p 1000 -> 0, flip_p = 1000)
+static void compute_retract_flip_phase(int anim_p, int p_ret,
+                                       int *out_retract_p, int *out_flip_p) {
+    if (anim_p <= 0) {
+        *out_retract_p = 0;
+        *out_flip_p = 0;
+        return;
+    }
+    if (anim_p >= 1000) {
+        *out_retract_p = 0;
+        *out_flip_p = 1000;
+        return;
+    }
+    if (p_ret < 1) p_ret = 1;
+    if (p_ret > 450) p_ret = 450;
+
+    if (anim_p < p_ret) {
+        int u = (anim_p * 1000) / p_ret;
+        *out_retract_p = ease_out_cubic(u);
+        *out_flip_p = 0;
+    } else if (anim_p <= 1000 - p_ret) {
+        int span = 1000 - 2 * p_ret;
+        *out_retract_p = 1000;
+        *out_flip_p = (span > 0) ? (((anim_p - p_ret) * 1000) / span) : 1000;
+    } else {
+        int u = ((anim_p - (1000 - p_ret)) * 1000) / p_ret;
+        *out_retract_p = 1000 - ease_out_cubic(u);
+        *out_flip_p = 1000;
+    }
+}
+
 // ==================== 3D Cube Flip Tile (Hour & Date) ====================
 
 static void draw_cube_flip_tile(uint8_t *fb_data, int stride,
@@ -674,9 +765,8 @@ static void draw_cube_flip_tile(uint8_t *fb_data, int stride,
                                 int tx, int ty, int tw, int th,
                                 int pad_x, int pad_y,
                                 int anim_p, int shaft_y) {
-    fb_fill_rect(fb_data, stride, tx + 2, ty + 2, tw, th, GColorBlackARGB8);
-
     if (anim_p >= 1000 || old_glyph == new_glyph) {
+        fb_fill_rect(fb_data, stride, tx + 2, ty + 2, tw, th, GColorBlackARGB8);
         draw_washi_rect(fb_data, stride, rt, tx, ty, tw, th, 0);
         fb_fill_rect(fb_data, stride, tx, ty, tw, 1, rt->paper_edge_hi);
         fb_fill_rect(fb_data, stride, tx, ty, 1, th, rt->paper_edge_hi);
@@ -693,52 +783,118 @@ static void draw_cube_flip_tile(uint8_t *fb_data, int stride,
         return;
     }
 
-    int eased = ease_out_cubic(anim_p);
+    int retract_p = 0;
+    int flip_p = 0;
+    compute_retract_flip_phase(anim_p, 200, &retract_p, &flip_p);
+
+    // 1. Dark recessed chassis pocket with inner bottom-right catch-light
+    fb_fill_rect(fb_data, stride, tx, ty, tw, th, GColorBlackARGB8);
+    if (retract_p > 150) {
+        fb_fill_rect(fb_data, stride, tx + 1, ty + th - 1, tw - 1, 1, rt->mech_lo);
+        fb_fill_rect(fb_data, stride, tx + tw - 1, ty + 1, 1, th - 1, rt->mech_lo);
+    }
+
+    // 2. Retracted footprint (shrinks into the bay so 45-deg diagonal clears neighbors)
+    int max_ix = (tw >= 40) ? 4 : 2;
+    int max_iy = (th >= 50) ? 5 : 3;
+    int ix = (max_ix * retract_p + 500) / 1000;
+    int iy = (max_iy * retract_p + 500) / 1000;
+    int rx = tx + ix;
+    int ry = ty + iy;
+    int rw = tw - 2 * ix;
+    int rh = th - 2 * iy;
+
+    // Exposed horizontal steel axle pins bridging from bay walls to the retracted prism
+    if (ix > 0) {
+        fb_fill_rect(fb_data, stride, tx, shaft_y - 1, ix, 1, rt->mech_hi);
+        fb_fill_rect(fb_data, stride, tx, shaft_y,     ix, 1, rt->mech);
+        fb_fill_rect(fb_data, stride, tx, shaft_y + 1, ix, 1, rt->mech_lo);
+
+        fb_fill_rect(fb_data, stride, rx + rw, shaft_y - 1, ix, 1, rt->mech_hi);
+        fb_fill_rect(fb_data, stride, rx + rw, shaft_y,     ix, 1, rt->mech);
+        fb_fill_rect(fb_data, stride, rx + rw, shaft_y + 1, ix, 1, rt->mech_lo);
+    }
+
+    // 3. 90-degree cube rotation inside the recessed bay
+    int eased = ease_out_cubic(flip_p);
     int32_t angle = (eased * (TRIG_MAX_ANGLE / 4)) / 1000;
     int32_t c = cos_lookup(angle);
     int32_t s = sin_lookup(angle);
 
-    int h_a = (th * c) / TRIG_MAX_RATIO;
-    int h_b = (th * s) / TRIG_MAX_RATIO;
+    int h_a = (rh * c) / TRIG_MAX_RATIO;
+    int h_b = (rh * s) / TRIG_MAX_RATIO;
     int total_h = h_a + h_b;
-    if (total_h > th + 4) {
-        h_a = (h_a * (th + 4)) / total_h;
-        h_b = (th + 4) - h_a;
-        total_h = th + 4;
+    int max_rot_h = rh + ((th >= 50) ? 4 : 3);
+    if (total_h > max_rot_h) {
+        h_a = (h_a * max_rot_h) / total_h;
+        h_b = max_rot_h - h_a;
+        total_h = max_rot_h;
     }
 
-    int cy = ty + th / 2;
+    int cy = ry + rh / 2;
     int y_top = cy - total_h / 2;
     int y_seam = y_top + h_a;
 
-    int tier_a = (h_a * 3 > th * 2) ? 0 : (h_a * 3 > th ? 1 : 2);
-    int tier_b = (h_b * 3 > th * 2) ? 0 : (h_b * 3 > th ? 1 : 2);
+    // Fading raised drop shadow as the block pulls out of / returns to flush
+    int sh_off = (2 * (1000 - retract_p) + 500) / 1000;
+    if (sh_off > 0) {
+        fb_fill_rect(fb_data, stride, rx + sh_off, y_top + sh_off, rw, total_h, GColorBlackARGB8);
+    }
+
+    // Ambient occlusion: dim 1 tier while deep inside the recessed chassis pocket
+    int depth_bias = (retract_p >= 600) ? 1 : 0;
+    int tier_a = ((h_a * 3 > rh * 2) ? 0 : (h_a * 3 > rh ? 1 : 2)) + depth_bias;
+    int tier_b = ((h_b * 3 > rh * 2) ? 0 : (h_b * 3 > rh ? 1 : 2)) + depth_bias;
+    if (tier_a > 2) tier_a = 2;
+    if (tier_b > 2) tier_b = 2;
+
+    int gw_scaled = (atlas->width * rw + tw / 2) / tw;
+    if (gw_scaled < 1) gw_scaled = 1;
+    int gx = rx + (rw - gw_scaled) / 2;
+    int base_gh = (atlas->height * rh + th / 2) / th;
+    int base_py = (pad_y * rh + th / 2) / th;
+    bool flat = (h_a <= 1 || h_b <= 1);
 
     if (h_a > 1) {
-        draw_washi_rect(fb_data, stride, rt, tx, y_top, tw, h_a, tier_a);
-        fb_fill_rect(fb_data, stride, tx, y_top, tw, 1, rt->paper_edge_hi);
+        draw_washi_rect(fb_data, stride, rt, rx, y_top, rw, h_a, tier_a);
+        fb_fill_rect(fb_data, stride, rx, y_top, rw, 1, rt->paper_edge_hi);
+        if (flat) {
+            fb_fill_rect(fb_data, stride, rx, y_top, 1, h_a, rt->paper_edge_hi);
+            fb_fill_rect(fb_data, stride, rx, y_top + h_a - 1, rw, 1, rt->paper_edge_lo);
+            fb_fill_rect(fb_data, stride, rx + rw - 1, y_top, 1, h_a, rt->paper_edge_lo);
+        }
 
-        int gh_a = (atlas->height * h_a) / th;
-        int gy_a = y_top + (pad_y * h_a) / th;
-        blit_glyph_2bit(fb_data, stride, atlas, old_glyph,
-                        tx + pad_x, gy_a, gh_a,
-                        tx + 1, y_top, tx + tw - 1, y_seam,
-                        &ink_tiers[tier_a], false);
+        int gh_a = (base_gh * h_a) / rh;
+        int gy_a = y_top + (base_py * h_a) / rh;
+        blit_glyph_2bit_scaled(fb_data, stride, atlas, old_glyph,
+                               gx, gy_a, gw_scaled, gh_a,
+                               rx + 1, y_top, rx + rw - 1, y_seam,
+                               &ink_tiers[tier_a], false);
     }
 
     if (h_b > 1) {
-        draw_washi_rect(fb_data, stride, rt, tx, y_seam, tw, h_b, tier_b);
-        fb_fill_rect(fb_data, stride, tx, y_seam + h_b - 1, tw, 1, rt->paper_edge_lo);
+        draw_washi_rect(fb_data, stride, rt, rx, y_seam, rw, h_b, tier_b);
+        fb_fill_rect(fb_data, stride, rx, y_seam + h_b - 1, rw, 1, rt->paper_edge_lo);
+        if (flat) {
+            fb_fill_rect(fb_data, stride, rx, y_seam, rw, 1, rt->paper_edge_hi);
+            fb_fill_rect(fb_data, stride, rx, y_seam, 1, h_b, rt->paper_edge_hi);
+            fb_fill_rect(fb_data, stride, rx + rw - 1, y_seam, 1, h_b, rt->paper_edge_lo);
+        }
 
-        int gh_b = (atlas->height * h_b) / th;
-        int gy_b = y_seam + (pad_y * h_b) / th;
-        blit_glyph_2bit(fb_data, stride, atlas, new_glyph,
-                        tx + pad_x, gy_b, gh_b,
-                        tx + 1, y_seam, tx + tw - 1, y_seam + h_b,
-                        &ink_tiers[tier_b], false);
+        int gh_b = (base_gh * h_b) / rh;
+        int gy_b = y_seam + (base_py * h_b) / rh;
+        blit_glyph_2bit_scaled(fb_data, stride, atlas, new_glyph,
+                               gx, gy_b, gw_scaled, gh_b,
+                               rx + 1, y_seam, rx + rw - 1, y_seam + h_b,
+                               &ink_tiers[tier_b], false);
     }
 
-    fb_fill_rect(fb_data, stride, tx, y_seam, tw, 1, GColorBlackARGB8);
+    if (!flat) {
+        fb_fill_rect(fb_data, stride, rx, y_seam, rw, 1, GColorBlackARGB8);
+    } else {
+        fb_fill_rect(fb_data, stride, rx, shaft_y - 1, 2, 3, rt->mech);
+        fb_fill_rect(fb_data, stride, rx + rw - 2, shaft_y - 1, 2, 3, rt->mech);
+    }
 }
 
 // ==================== Top-Left Hour Flip Blocks ====================
@@ -1153,13 +1309,16 @@ typedef struct {
 } PrismFaceSpec;
 
 static void init_prism_face(PrismFaceSpec *f, const ResolvedTheme *rt,
-                            int d0, int d1, uint8_t glyph_id) {
-    const int full_w = 2 * MIN_PLAQUE_HALF_W;
+                            int d0, int d1, int full_w, int depth_bias,
+                            uint8_t glyph_id) {
     f->d0 = d0;
     f->d1 = d1;
     f->width = d1 - d0;
-    f->tier = (f->width * 3 > full_w * 2) ? 0
-            : (f->width * 3 > full_w ? 1 : 2);
+    int tier = (f->width * 3 > full_w * 2) ? 0
+             : (f->width * 3 > full_w ? 1 : 2);
+    tier += depth_bias;
+    if (tier > 2) tier = 2;
+    f->tier = tier;
     f->base = (f->tier == 0) ? rt->plaque_base : ((f->tier == 1) ? rt->plaque_mid : rt->plaque_lo);
     f->mid  = (f->tier == 0) ? rt->plaque_mid  : ((f->tier == 1) ? rt->plaque_lo  : GColorBlackARGB8);
     f->hi   = (f->tier == 0) ? rt->plaque_hi   : ((f->tier == 1) ? rt->plaque_base : rt->plaque_mid);
@@ -1170,7 +1329,7 @@ static void init_prism_face(PrismFaceSpec *f, const ResolvedTheme *rt,
     f->groove_d0 = d0 + inset;
     f->groove_d1 = d1 - inset;
     f->has_groove = (f->width >= 12 && f->groove_d1 - f->groove_d0 >= 4);
-    f->has_bevel2 = (f->width >= 26 && inset >= 3);
+    f->has_bevel2 = (f->width >= 24 && inset >= 3);
 
     f->gdata = NULL;
     if (f->width >= 6 && s_min_atlas.data &&
@@ -1312,13 +1471,26 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
         return;
     }
 
-    // ---- 4-Sided Square-Prism Unidirectional Rolling around Tilted Spindle Axis ----
-    // Rolls strictly in one direction by steps * 90 deg, showing two adjacent faces
-    // separated by a protruding 90-degree corner seam.
+    // ---- 4-Sided Square-Prism Retract -> Unidirectional Roll -> Return ----
+    // Retracts into a dark recessed diagonal bay so its 90-degree corners clear
+    // adjacent belts/brackets, rolls strictly in one direction by steps * 90 deg,
+    // then rises back flush with the watchface surface.
     uint8_t faces[4];
     get_plaque_faces(min_zheng_ban, min_ke, faces);
 
-    int eased = ease_in_out_quad(anim_p);
+    int pdur = 220 + steps * 340;
+    int p_ret = (110 * 1000) / pdur;
+    int retract_p = 0;
+    int flip_p = 0;
+    compute_retract_flip_phase(anim_p, p_ret, &retract_p, &flip_p);
+
+    int eff_half_w = MIN_PLAQUE_HALF_W - (3 * retract_p + 500) / 1000;
+    int eff_half_l = MIN_PLAQUE_HALF_L - (5 * retract_p + 500) / 1000;
+    int full_w = 2 * eff_half_w;
+    int depth_bias = (retract_p >= 600) ? 1 : 0;
+    int sh_off = (2 * (1000 - retract_p) + 500) / 1000;
+
+    int eased = ease_in_out_quad(flip_p);
     const int32_t quarter = TRIG_MAX_ANGLE / 4;
     int32_t total_angle = (eased * steps * quarter) / 1000;
     int q_idx = total_angle / quarter;
@@ -1332,7 +1504,6 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
 
     int32_t cos_val = cos_lookup(local_angle);
     int32_t sin_val = sin_lookup(local_angle);
-    const int full_w = 2 * MIN_PLAQUE_HALF_W;
     int w_a = (full_w * cos_val) / TRIG_MAX_RATIO;
     int w_b = (full_w * sin_val) / TRIG_MAX_RATIO;
     int total_w = w_a + w_b;
@@ -1350,15 +1521,15 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
 
     PrismFaceSpec left_f, right_f;
     if (flip_dir > 0) {
-        init_prism_face(&left_f,  rt, d_left, d_seam,  glyph_b);
-        init_prism_face(&right_f, rt, d_seam, d_right, glyph_a);
+        init_prism_face(&left_f,  rt, d_left, d_seam,  full_w, depth_bias, glyph_b);
+        init_prism_face(&right_f, rt, d_seam, d_right, full_w, depth_bias, glyph_a);
     } else {
-        init_prism_face(&left_f,  rt, d_left, d_seam,  glyph_a);
-        init_prism_face(&right_f, rt, d_seam, d_right, glyph_b);
+        init_prism_face(&left_f,  rt, d_left, d_seam,  full_w, depth_bias, glyph_a);
+        init_prism_face(&right_f, rt, d_seam, d_right, full_w, depth_bias, glyph_b);
     }
 
-    // Protruding 90-degree corner keystone: corner at d_seam leans closer (+3px at 45 deg)
-    int protrude = (3 * sin_lookup(local_angle * 2)) / TRIG_MAX_RATIO;
+    // Protruding 90-degree corner keystone: corner at d_seam leans closer (+2px at 45 deg)
+    int protrude = (2 * sin_lookup(local_angle * 2)) / TRIG_MAX_RATIO;
 
     // Precompute 1D tables indexed by d_perp in [-32..32]
     int8_t s_half_lut[65];
@@ -1366,9 +1537,9 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
     for (int d = -32; d <= 32; d++) {
         int dist = d - d_seam;
         if (dist < 0) dist = -dist;
-        int sh = MIN_PLAQUE_HALF_L + protrude - (protrude * 2 * dist) / total_w;
-        if (sh < MIN_PLAQUE_HALF_L - 3) sh = MIN_PLAQUE_HALF_L - 3;
-        if (sh > MIN_PLAQUE_HALF_L + 3) sh = MIN_PLAQUE_HALF_L + 3;
+        int sh = eff_half_l + protrude - (protrude * 2 * dist) / total_w;
+        if (sh < eff_half_l - 2) sh = eff_half_l - 2;
+        if (sh > eff_half_l + 2) sh = eff_half_l + 2;
         s_half_lut[d + 32] = (int8_t)sh;
 
         const PrismFaceSpec *pf = (d < d_seam) ? &left_f : &right_f;
@@ -1398,21 +1569,34 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
             int s_pix = s_acc >> 10;
             int d_perp = d_acc >> 10;
             int abs_s = s_pix < 0 ? -s_pix : s_pix;
+            int abs_d = d_perp < 0 ? -d_perp : d_perp;
+
+            // Recessed diagonal chassis pocket revealed as the prism retracts inward
+            if (retract_p > 0 && abs_s <= MIN_PLAQUE_HALF_L && abs_d <= MIN_PLAQUE_HALF_W) {
+                if (retract_p > 150 &&
+                    (s_pix == MIN_PLAQUE_HALF_L || d_perp == MIN_PLAQUE_HALF_W)) {
+                    fb_row[px] = rt->mech_lo;
+                } else {
+                    fb_row[px] = GColorBlackARGB8;
+                }
+            }
 
             int s_half_eff = (d_perp >= -32 && d_perp <= 32)
                 ? (int)s_half_lut[d_perp + 32]
-                : MIN_PLAQUE_HALF_L;
+                : eff_half_l;
 
-            // Drop shadow right & below the rolling prism
-            if ((d_perp == d_right + 1 || d_perp == d_right + 2) &&
-                s_pix >= -s_half_eff + 2 && s_pix <= s_half_eff + 2) {
-                fb_row[px] = GColorBlackARGB8;
-                continue;
-            }
-            if ((s_pix == s_half_eff + 1 || s_pix == s_half_eff + 2) &&
-                d_perp >= d_left + 2 && d_perp <= d_right + 2) {
-                fb_row[px] = GColorBlackARGB8;
-                continue;
+            // Fading drop shadow right & below the prism as it retracts / returns
+            if (sh_off > 0) {
+                if ((d_perp > d_right && d_perp <= d_right + sh_off) &&
+                    s_pix >= -s_half_eff + sh_off && s_pix <= s_half_eff + sh_off) {
+                    fb_row[px] = GColorBlackARGB8;
+                    continue;
+                }
+                if ((s_pix > s_half_eff && s_pix <= s_half_eff + sh_off) &&
+                    d_perp >= d_left + sh_off && d_perp <= d_right + sh_off) {
+                    fb_row[px] = GColorBlackARGB8;
+                    continue;
+                }
             }
 
             if (abs_s > s_half_eff || d_perp < d_left || d_perp > d_right) continue;
@@ -1485,7 +1669,9 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
 
     // Scaled corner screws on whichever prism face(s) are wide enough
     const PrismFaceSpec *vis_faces[2] = { &left_f, &right_f };
-    const int screw_s[2] = { -(MIN_PLAQUE_HALF_L - 7), (MIN_PLAQUE_HALF_L - 7) };
+    int sc_inset = (7 * eff_half_l + MIN_PLAQUE_HALF_L / 2) / MIN_PLAQUE_HALF_L;
+    if (sc_inset < 5) sc_inset = 5;
+    const int screw_s[2] = { -(eff_half_l - sc_inset), (eff_half_l - sc_inset) };
     for (int fi = 0; fi < 2; fi++) {
         const PrismFaceSpec *pf = vis_faces[fi];
         if (pf->width < 18) continue;
@@ -1511,9 +1697,19 @@ static void draw_plaque_swivel_bearings(uint8_t *fb_data, int stride,
     int flip_dir = (sin_fp >= 0) ? 1 : -1;
     int collar_phase = 0;
     int pin_d = 0;
+    int eff_half_l = MIN_PLAQUE_HALF_L;
+    bool rotating = false;
 
     if (flipping) {
-        int eased = ease_in_out_quad(anim_p);
+        int pdur = 220 + steps * 340;
+        int p_ret = (110 * 1000) / pdur;
+        int retract_p = 0;
+        int flip_p = 0;
+        compute_retract_flip_phase(anim_p, p_ret, &retract_p, &flip_p);
+        eff_half_l = MIN_PLAQUE_HALF_L - (5 * retract_p + 500) / 1000;
+        rotating = (flip_p > 0 && flip_p < 1000);
+
+        int eased = ease_in_out_quad(flip_p);
         int32_t total_angle = (eased * steps * (TRIG_MAX_ANGLE / 4)) / 1000;
         collar_phase = (eased * steps * 7 * flip_dir) / 1000;
         // Ruby index mark orbits smoothly across each 90-degree quarter-turn
@@ -1527,8 +1723,8 @@ static void draw_plaque_swivel_bearings(uint8_t *fb_data, int stride,
         int cx = belt_cx + (s_mid * sin_fp) / 1024;
         int cy = MIN_BELT_CY + (s_mid * MIN_COS_FP) / 1024;
 
-        int y0 = cy - 10;
-        int y1 = cy + 10;
+        int y0 = cy - 16;
+        int y1 = cy + 16;
         int x0 = cx - 14;
         int x1 = cx + 14;
         if (y0 < 0) y0 = 0;
@@ -1545,15 +1741,15 @@ static void draw_plaque_swivel_bearings(uint8_t *fb_data, int stride,
 
             for (int px = x0; px <= x1; px++, s_acc += sin_fp, d_acc += MIN_COS_FP) {
                 int s_out = (s_acc >> 10) * sign;
-                if (s_out < MIN_PLAQUE_HALF_L || s_out > 52) continue;
+                if (s_out < eff_half_l || s_out > 52) continue;
 
                 int d_perp = d_acc >> 10;
                 int abs_d = d_perp < 0 ? -d_perp : d_perp;
                 if (abs_d > 9) continue;
 
                 // 1. Plaque-side steel spindle boss where shaft enters the metal plate
-                if (s_out == MIN_PLAQUE_HALF_L) {
-                    if (!flipping && abs_d <= 3) {
+                if (s_out == eff_half_l) {
+                    if (!rotating && abs_d <= 3) {
                         if (abs_d == 3) {
                             fb_row[px] = GColorBlackARGB8;
                         } else if (d_perp < 0) {
@@ -1567,7 +1763,7 @@ static void draw_plaque_swivel_bearings(uint8_t *fb_data, int stride,
                     continue;
                 }
 
-                // 2. Inner exposed cylindrical steel spindle neck (clear visual gap)
+                // 2. Inner exposed cylindrical steel spindle neck (extends seamlessly during retract)
                 if (s_out <= 41) {
                     if (abs_d > 3) continue;
                     if (abs_d >= 2) {

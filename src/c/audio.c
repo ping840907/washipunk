@@ -215,9 +215,9 @@ void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms,
     if (use_flip) {
         uint16_t clamped_flip = flip_ms > 10000 ? 10000 : flip_ms;
         uint32_t clicks = (flip_clicks < 1) ? 1U : ((flip_clicks > 3) ? 3U : (uint32_t)flip_clicks);
-        // 4-sided metal prism quarter-turns (360ms each) play 1 semitone lower for metallic weight;
-        // single 420ms washi cube flip plays at unshifted base pitch (60).
-        uint8_t flip_note = (clicks > 1U || clamped_flip <= 380) ? 59 : 60;
+        // Multi-step 4-sided prism rolls play 1 semitone lower for metallic weight;
+        // single 90-degree retract-flip-return plays at base pitch (60).
+        uint8_t flip_note = (clicks > 1U) ? 59 : 60;
         uint8_t vel = scale_vel(108, active_tracks);
 
         s_flip_sample = (SpeakerSample){
