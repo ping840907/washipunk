@@ -403,13 +403,22 @@ static void draw_gear(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
     for (int py = y0; py <= y1; py++) {
         int dy = py - cy;
         int dy2 = dy * dy;
+        int rem = r_outer2 - dy2;
+        if (rem < 0) continue;
+        // Fast integer sqrt for small rem (<= 289)
+        int x_span = r_outer;
+        while (x_span * x_span > rem) x_span--;
+        int rx0 = cx - x_span;
+        int rx1 = cx + x_span;
+        if (rx0 < x0) rx0 = x0;
+        if (rx1 > x1) rx1 = x1;
+
         uint8_t *row = fb_data + py * stride;
         const uint16_t *lut_row = use_lut ? s_gear_atan2_lut[dy + GEAR_LUT_MAX_R] : NULL;
 
-        for (int px = x0; px <= x1; px++) {
+        for (int px = rx0; px <= rx1; px++) {
             int dx = px - cx;
             int d2 = dx * dx + dy2;
-            if (d2 > r_outer2) continue;
 
             if (d2 <= 3 && ruby_hub) {
                 row[px] = (d2 <= 1) ? rt->accent : rt->accent_dim;
@@ -697,24 +706,36 @@ static void blit_glyph_2bit_scaled(uint8_t *fb_data, int stride,
     if (x1 > SCREEN_W) x1 = SCREEN_W;
     if (x0 >= x1 || y0 >= y1) return;
 
+    uint32_t sy_step = ((uint32_t)gh << 16) / (uint32_t)dst_h;
+    uint32_t sx_step = ((uint32_t)gw << 16) / (uint32_t)dst_w;
+    uint32_t sy_acc = (uint32_t)(y0 - dst_y) * sy_step;
+    uint32_t sx_start = (uint32_t)(x0 - dst_x) * sx_step;
     uint8_t bg_c = ramp->aa[0];
 
-    for (int py = y0; py < y1; py++) {
-        int sy = ((py - dst_y) * gh) / dst_h;
-        if (sy < 0) sy = 0;
+    for (int py = y0; py < y1; py++, sy_acc += sy_step) {
+        int sy = (int)(sy_acc >> 16);
         if (sy >= gh) sy = gh - 1;
         const uint8_t *grow = gdata + sy * gstride;
         uint8_t *fb_row = fb_data + py * stride;
+        uint32_t sx_acc = sx_start;
 
-        for (int px = x0; px < x1; px++) {
-            int sx = ((px - dst_x) * gw) / dst_w;
-            if (sx < 0) sx = 0;
-            if (sx >= gw) sx = gw - 1;
-            uint8_t level = (grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03;
-            if (level != 0) {
-                uint8_t c = ramp->aa[level];
-                if (!dim || c != bg_c) {
-                    fb_row[px] = c;
+        if (dim) {
+            for (int px = x0; px < x1; px++, sx_acc += sx_step) {
+                int sx = (int)(sx_acc >> 16);
+                if (sx >= gw) sx = gw - 1;
+                uint8_t level = (grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03;
+                if (level != 0) {
+                    uint8_t c = ramp->aa[level];
+                    if (c != bg_c) fb_row[px] = c;
+                }
+            }
+        } else {
+            for (int px = x0; px < x1; px++, sx_acc += sx_step) {
+                int sx = (int)(sx_acc >> 16);
+                if (sx >= gw) sx = gw - 1;
+                uint8_t level = (grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03;
+                if (level != 0) {
+                    fb_row[px] = ramp->aa[level];
                 }
             }
         }
@@ -722,9 +743,9 @@ static void blit_glyph_2bit_scaled(uint8_t *fb_data, int stride,
 }
 
 // 3-phase mechanical prism clearance curve:
-//   [0, p_ret)           : retract into recessed chassis bay (retract_p 0 -> 1000, flip_p = 0)
-//   [p_ret, 1000-p_ret]  : rotate freely while recessed      (retract_p = 1000,    flip_p 0 -> 1000)
-//   (1000-p_ret, 1000]   : rise back flush with surface      (retract_p 1000 -> 0, flip_p = 1000)
+//   [0, p_ret)           : retract into chassis clearance (retract_p 0 -> 1000, flip_p = 0)
+//   [p_ret, 1000-p_ret]  : rotate freely while retracted  (retract_p = 1000,    flip_p 0 -> 1000)
+//   (1000-p_ret, 1000]   : rise back flush with surface   (retract_p 1000 -> 0, flip_p = 1000)
 static void compute_retract_flip_phase(int anim_p, int p_ret,
                                        int *out_retract_p, int *out_flip_p) {
     if (anim_p <= 0) {
@@ -787,14 +808,8 @@ static void draw_cube_flip_tile(uint8_t *fb_data, int stride,
     int flip_p = 0;
     compute_retract_flip_phase(anim_p, 200, &retract_p, &flip_p);
 
-    // 1. Dark recessed chassis pocket with inner bottom-right catch-light
-    fb_fill_rect(fb_data, stride, tx, ty, tw, th, GColorBlackARGB8);
-    if (retract_p > 150) {
-        fb_fill_rect(fb_data, stride, tx + 1, ty + th - 1, tw - 1, 1, rt->mech_lo);
-        fb_fill_rect(fb_data, stride, tx + tw - 1, ty + 1, 1, th - 1, rt->mech_lo);
-    }
-
-    // 2. Retracted footprint (shrinks into the bay so 45-deg diagonal clears neighbors)
+    // 1. Retracted footprint (shrinks inward so 45-deg diagonal clears neighbors,
+    //    leaving underlying brushed chassis, drive axle, and complete spinning gears intact)
     int max_ix = (tw >= 40) ? 4 : 2;
     int max_iy = (th >= 50) ? 5 : 3;
     int ix = (max_ix * retract_p + 500) / 1000;
@@ -804,18 +819,7 @@ static void draw_cube_flip_tile(uint8_t *fb_data, int stride,
     int rw = tw - 2 * ix;
     int rh = th - 2 * iy;
 
-    // Exposed horizontal steel axle pins bridging from bay walls to the retracted prism
-    if (ix > 0) {
-        fb_fill_rect(fb_data, stride, tx, shaft_y - 1, ix, 1, rt->mech_hi);
-        fb_fill_rect(fb_data, stride, tx, shaft_y,     ix, 1, rt->mech);
-        fb_fill_rect(fb_data, stride, tx, shaft_y + 1, ix, 1, rt->mech_lo);
-
-        fb_fill_rect(fb_data, stride, rx + rw, shaft_y - 1, ix, 1, rt->mech_hi);
-        fb_fill_rect(fb_data, stride, rx + rw, shaft_y,     ix, 1, rt->mech);
-        fb_fill_rect(fb_data, stride, rx + rw, shaft_y + 1, ix, 1, rt->mech_lo);
-    }
-
-    // 3. 90-degree cube rotation inside the recessed bay
+    // 2. 90-degree cube rotation while retracted
     int eased = ease_out_cubic(flip_p);
     int32_t angle = (eased * (TRIG_MAX_ANGLE / 4)) / 1000;
     int32_t c = cos_lookup(angle);
@@ -835,10 +839,16 @@ static void draw_cube_flip_tile(uint8_t *fb_data, int stride,
     int y_top = cy - total_h / 2;
     int y_seam = y_top + h_a;
 
-    // Fading raised drop shadow as the block pulls out of / returns to flush
+    // Crisp 1px dark rim around the retracted cube + fading drop shadow
     int sh_off = (2 * (1000 - retract_p) + 500) / 1000;
     if (sh_off > 0) {
         fb_fill_rect(fb_data, stride, rx + sh_off, y_top + sh_off, rw, total_h, GColorBlackARGB8);
+    }
+    if (retract_p > 0) {
+        fb_fill_rect(fb_data, stride, rx - 1, y_top - 1, rw + 2, 1, GColorBlackARGB8);
+        fb_fill_rect(fb_data, stride, rx - 1, y_top + total_h, rw + 2, 1, GColorBlackARGB8);
+        fb_fill_rect(fb_data, stride, rx - 1, y_top, 1, total_h, GColorBlackARGB8);
+        fb_fill_rect(fb_data, stride, rx + rw, y_top, 1, total_h, GColorBlackARGB8);
     }
 
     // Ambient occlusion: dim 1 tier while deep inside the recessed chassis pocket
@@ -1534,6 +1544,7 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
     // Precompute 1D tables indexed by d_perp in [-32..32]
     int8_t s_half_lut[65];
     int8_t d_orig_lut[65];
+    uint16_t s_scale_lut[65];
     for (int d = -32; d <= 32; d++) {
         int dist = d - d_seam;
         if (dist < 0) dist = -dist;
@@ -1541,6 +1552,7 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
         if (sh < eff_half_l - 2) sh = eff_half_l - 2;
         if (sh > eff_half_l + 2) sh = eff_half_l + 2;
         s_half_lut[d + 32] = (int8_t)sh;
+        s_scale_lut[d + 32] = (uint16_t)((MIN_PLAQUE_HALF_L * 1024 + sh / 2) / sh);
 
         const PrismFaceSpec *pf = (d < d_seam) ? &left_f : &right_f;
         if (pf->width > 0 && d >= pf->d0 && d <= pf->d1) {
@@ -1551,11 +1563,13 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
         }
     }
 
+    int x_pad_l = d_left - 2;
+    int x_pad_r = d_right + sh_off + 3;
     for (int py = scan_y0; py < scan_y1; py++) {
         int dy = py - MIN_BELT_CY;
         int xc_est = belt_cx + (dy * sin_fp) / MIN_COS_FP;
-        int x0 = xc_est - 28;
-        int x1 = xc_est + 28;
+        int x0 = xc_est + x_pad_l;
+        int x1 = xc_est + x_pad_r;
         if (x0 < 0) x0 = 0;
         if (x1 > SCREEN_W) x1 = SCREEN_W;
 
@@ -1569,21 +1583,11 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
             int s_pix = s_acc >> 10;
             int d_perp = d_acc >> 10;
             int abs_s = s_pix < 0 ? -s_pix : s_pix;
-            int abs_d = d_perp < 0 ? -d_perp : d_perp;
 
-            // Recessed diagonal chassis pocket revealed as the prism retracts inward
-            if (retract_p > 0 && abs_s <= MIN_PLAQUE_HALF_L && abs_d <= MIN_PLAQUE_HALF_W) {
-                if (retract_p > 150 &&
-                    (s_pix == MIN_PLAQUE_HALF_L || d_perp == MIN_PLAQUE_HALF_W)) {
-                    fb_row[px] = rt->mech_lo;
-                } else {
-                    fb_row[px] = GColorBlackARGB8;
-                }
-            }
+            if (d_perp < d_left || d_perp > d_right + sh_off) continue;
 
-            int s_half_eff = (d_perp >= -32 && d_perp <= 32)
-                ? (int)s_half_lut[d_perp + 32]
-                : eff_half_l;
+            int lut_idx = (d_perp >= -32 && d_perp <= 32) ? (d_perp + 32) : 32;
+            int s_half_eff = (int)s_half_lut[lut_idx];
 
             // Fading drop shadow right & below the prism as it retracts / returns
             if (sh_off > 0) {
@@ -1599,7 +1603,7 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
                 }
             }
 
-            if (abs_s > s_half_eff || d_perp < d_left || d_perp > d_right) continue;
+            if (abs_s > s_half_eff || d_perp > d_right) continue;
 
             // Outer dark outline and crisp 90-degree corner seam between the two visible faces
             if (abs_s == s_half_eff || d_perp == d_left || d_perp == d_right ||
@@ -1614,8 +1618,9 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
                 continue;
             }
 
-            int d_orig = (int)d_orig_lut[d_perp + 32];
-            int s_orig = (s_pix * MIN_PLAQUE_HALF_L) / s_half_eff;
+            int d_orig = (int)d_orig_lut[lut_idx];
+            int sc = (int)s_scale_lut[lut_idx];
+            int s_orig = (s_pix >= 0) ? ((s_pix * sc) >> 10) : -(((-s_pix) * sc) >> 10);
             int groove_s = s_half_eff - 3;
 
             if (pf->width >= 6 && (s_pix == -s_half_eff + 1 || d_perp == pf->d0 + 1)) {
