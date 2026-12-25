@@ -124,7 +124,7 @@ void settings_init(WatchSettings *settings, SettingsChangedCallback on_changed) 
     s_settings->day_uppercase = read_bool_or_default(MESSAGE_KEY_KEY_DAY_UPPERCASE, false);
     s_settings->animation_enabled = read_bool_or_default(MESSAGE_KEY_KEY_ANIMATION_ENABLED, true);
     s_settings->sound_enabled = read_bool_or_default(MESSAGE_KEY_KEY_SOUND_ENABLED, true);
-    s_settings->sound_volume = read_u8_or_default(MESSAGE_KEY_KEY_SOUND_VOLUME, 45, 0, 100);
+    s_settings->sound_volume = read_u8_or_default(MESSAGE_KEY_KEY_SOUND_VOLUME, 20, 0, 100);
     s_settings->sfx_tread_enabled = read_bool_or_default(MESSAGE_KEY_KEY_SFX_TREAD_ENABLED, true);
     s_settings->sfx_gear_enabled = read_bool_or_default(MESSAGE_KEY_KEY_SFX_GEAR_ENABLED, true);
     s_settings->sfx_flip_enabled = read_bool_or_default(MESSAGE_KEY_KEY_SFX_FLIP_ENABLED, true);

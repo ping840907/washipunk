@@ -236,8 +236,8 @@
         "type": "slider",
         "messageKey": "KEY_SOUND_VOLUME",
         "label": "音效音量",
-        "description": "調整機械音效播放音量（5%～100%，預設 45%）。",
-        "defaultValue": 45,
+        "description": "調整機械音效播放音量（5%～100%，預設 20%）。",
+        "defaultValue": 20,
         "min": 5,
         "max": 100,
         "step": 5

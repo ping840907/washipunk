@@ -64,7 +64,7 @@ module.exports = function(minified) {
         ],
         KEY_SOUND_VOLUME: [
           '音效音量',
-          '調整機械音效播放音量（5%～100%，預設 45%）。'
+          '調整機械音效播放音量（5%～100%，預設 20%）。'
         ],
         KEY_SFX_TREAD_ENABLED: [
           '履帶滾動聲',
@@ -148,7 +148,7 @@ module.exports = function(minified) {
         ],
         KEY_SOUND_VOLUME: [
           'Sound Volume',
-          'Adjusts mechanical sound volume (5%–100%, default 45%).'
+          'Adjusts mechanical sound volume (5%–100%, default 20%).'
         ],
         KEY_SFX_TREAD_ENABLED: [
           'Tread Rolling Sound',
@@ -232,7 +232,7 @@ module.exports = function(minified) {
         ],
         KEY_SOUND_VOLUME: [
           '音量',
-          '機械音の再生音量を調整します（5%〜100%、既定 45%）。'
+          '機械音の再生音量を調整します（5%〜100%、既定 20%）。'
         ],
         KEY_SFX_TREAD_ENABLED: [
           'ベルト回転音',
