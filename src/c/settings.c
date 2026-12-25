@@ -1,5 +1,7 @@
 #include <pebble.h>
+#include <stdlib.h>
 #include "settings.h"
+#include "time_format.h"
 
 static WatchSettings *s_settings = NULL;
 static SettingsChangedCallback s_on_changed = NULL;
@@ -37,7 +39,7 @@ static void handle_u8_tuple(DictionaryIterator *iter, uint32_t key, uint8_t *dst
                             uint8_t min_v, uint8_t max_v, bool *changed) {
     Tuple *t = dict_find(iter, key);
     if (t) {
-        int32_t v = t->value->int32;
+        int32_t v = (t->type == TUPLE_CSTRING) ? (int32_t)atoi(t->value->cstring) : t->value->int32;
         if (v < min_v) v = min_v;
         if (v > max_v) v = max_v;
         uint8_t u8 = (uint8_t)v;
@@ -80,8 +82,8 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_MIN_ZHENG_BAN, &s_settings->min_zheng_ban, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_MIN_KE, &s_settings->min_ke, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_JP_DAIJI, &s_settings->jp_daiji, &changed);
-    handle_bool_tuple(iter, MESSAGE_KEY_KEY_JP_WEEKDAY, &s_settings->jp_weekday, &changed);
-    handle_bool_tuple(iter, MESSAGE_KEY_KEY_WEEK_UPPERCASE, &s_settings->week_uppercase, &changed);
+    handle_u8_tuple(iter, MESSAGE_KEY_KEY_WEEKDAY_STYLE, &s_settings->weekday_style,
+                    WEEKDAY_STYLE_ZH_LOWER, WEEKDAY_STYLE_JP, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_SOUND_ENABLED, &s_settings->sound_enabled, &changed);
     handle_u8_tuple(iter, MESSAGE_KEY_KEY_SOUND_VOLUME, &s_settings->sound_volume, 0, 100, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_SFX_TREAD_ENABLED, &s_settings->sfx_tread_enabled, &changed);
@@ -136,8 +138,10 @@ void settings_init(WatchSettings *settings, SettingsChangedCallback on_changed) 
     s_settings->min_zheng_ban = read_bool_or_default(MESSAGE_KEY_KEY_MIN_ZHENG_BAN, true);
     s_settings->min_ke = read_bool_or_default(MESSAGE_KEY_KEY_MIN_KE, false);
     s_settings->jp_daiji = read_bool_or_default(MESSAGE_KEY_KEY_JP_DAIJI, false);
-    s_settings->jp_weekday = read_bool_or_default(MESSAGE_KEY_KEY_JP_WEEKDAY, false);
-    s_settings->week_uppercase = read_bool_or_default(MESSAGE_KEY_KEY_WEEK_UPPERCASE, false);
+    s_settings->weekday_style = read_u8_or_default(MESSAGE_KEY_KEY_WEEKDAY_STYLE,
+                                                   WEEKDAY_STYLE_ZH_LOWER,
+                                                   WEEKDAY_STYLE_ZH_LOWER,
+                                                   WEEKDAY_STYLE_JP);
 
     s_settings->color_chassis_bg = read_color_or_default(MESSAGE_KEY_KEY_COLOR_CHASSIS_BG, 0x000000);
     s_settings->color_mech = read_color_or_default(MESSAGE_KEY_KEY_COLOR_MECH, 0x555555);

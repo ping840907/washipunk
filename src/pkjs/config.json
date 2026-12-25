@@ -195,18 +195,16 @@
         "defaultValue": false
       },
       {
-        "type": "toggle",
-        "messageKey": "KEY_JP_WEEKDAY",
-        "label": "星期使用日文記法（日月火水木金土）",
-        "description": "開啟後星期履帶改以單字置中顯示「日、月、火、水、木、金、土」；關閉為「週日～週六」。",
-        "defaultValue": false
-      },
-      {
-        "type": "toggle",
-        "messageKey": "KEY_WEEK_UPPERCASE",
-        "label": "星期使用大寫（壹貳參）",
-        "description": "將「週一～週六」以大寫「週壹～週陸」顯示（週日維持「週日」）。",
-        "defaultValue": false
+        "type": "select",
+        "messageKey": "KEY_WEEKDAY_STYLE",
+        "defaultValue": "0",
+        "label": "星期記法",
+        "description": "可選擇中文小寫（週日～週六）、中文大寫（週壹～週陸）或日本制單字置中（日～土）。",
+        "options": [
+          { "label": "中文小寫（週一～週六）", "value": "0" },
+          { "label": "中文大寫（週壹～週陸）", "value": "1" },
+          { "label": "日本制（日月火水木金土）", "value": "2" }
+        ]
       }
     ]
   },

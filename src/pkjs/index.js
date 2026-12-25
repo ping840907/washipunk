@@ -20,6 +20,12 @@ Pebble.addEventListener('webviewclosed', function(e) {
   }
   var dict = clay.getSettings(e.response, false);
   delete dict.UI_LANG;
+  if (Object.prototype.hasOwnProperty.call(dict, 'KEY_WEEKDAY_STYLE')) {
+    var wsRaw = dict.KEY_WEEKDAY_STYLE;
+    var wsVal = (typeof wsRaw === 'object' && wsRaw) ? wsRaw.value : wsRaw;
+    var wsNum = parseInt(wsVal, 10);
+    dict.KEY_WEEKDAY_STYLE = { value: isNaN(wsNum) ? 0 : wsNum };
+  }
   Pebble.sendAppMessage(Clay.prepareSettingsForAppMessage(dict), function() {
     console.log('Sent config data to Pebble');
   }, function(error) {

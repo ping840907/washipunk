@@ -46,13 +46,10 @@ module.exports = function(minified) {
           '於 15 分（:15）與 45 分（:45）將分字銘牌翻轉為「刻」，顯示為「一刻／三刻」（大寫為「壹刻／參刻」，阿拉伯數字為「1刻／3刻」）。'
         ],
         KEY_MIN_SLOPE_REVERSE: ['分鐘履帶改為右上→左下（／）'],
-        KEY_JP_WEEKDAY: [
-          '星期使用日文記法（日月火水木金土）',
-          '開啟後星期履帶改以單字置中顯示「日、月、火、水、木、金、土」；關閉為「週日～週六」。'
-        ],
-        KEY_WEEK_UPPERCASE: [
-          '星期使用大寫（壹貳參）',
-          '將「週一～週六」以大寫「週壹～週陸」顯示（週日維持「週日」）。'
+        KEY_WEEKDAY_STYLE: [
+          '星期記法',
+          '可選擇中文小寫（週日～週六）、中文大寫（週壹～週陸）或日本制單字置中（日～土）。',
+          ['中文小寫（週一～週六）', '中文大寫（週壹～週陸）', '日本制（日月火水木金土）']
         ],
         KEY_ANIMATION_ENABLED: [
           '啟用翻轉與履帶動畫',
@@ -130,13 +127,10 @@ module.exports = function(minified) {
           'Rotates the minute unit prism to 「刻」 at :15 and :45 (formal: 壹刻/參刻, Arabic: 1刻/3刻).'
         ],
         KEY_MIN_SLOPE_REVERSE: ['Reverse Minute Tread Slope (／)'],
-        KEY_JP_WEEKDAY: [
-          'Japanese Weekday Notation (日月火水木金土)',
-          'Displays a single centered Kanji weekday (日–土) on the weekday tread; off shows 週日–週六.'
-        ],
-        KEY_WEEK_UPPERCASE: [
-          'Weekday Formal Numerals (壹貳參)',
-          'Displays 週一–週六 as formal numerals 週壹–週陸 (週日 stays unchanged).'
+        KEY_WEEKDAY_STYLE: [
+          'Weekday Style',
+          'Choose Chinese lowercase (週日–週六), Chinese formal (週壹–週陸), or Japanese centered (日–土).',
+          ['Chinese Lowercase (週一–週六)', 'Chinese Formal (週壹–週陸)', 'Japanese (日月火水木金土)']
         ],
         KEY_ANIMATION_ENABLED: [
           'Enable Flip & Tread Animations',
@@ -214,13 +208,10 @@ module.exports = function(minified) {
           ':15 と :45 に分単位プレートを「刻」に回転させます（大字は「壹刻／參刻」、アラビア数字は「1刻／3刻」）。'
         ],
         KEY_MIN_SLOPE_REVERSE: ['分ベルトの傾きを右上→左下（／）にする'],
-        KEY_JP_WEEKDAY: [
-          '曜日を日本語表記にする（日月火水木金土）',
-          '曜日ベルトを中央1文字の「日・月・火・水・木・金・土」表記にします（オフは「週日〜週六」）。'
-        ],
-        KEY_WEEK_UPPERCASE: [
-          '曜日を大字にする（壹貳參）',
-          '「週一〜週六」を大字「週壹〜週陸」で表示します（「週日」はそのまま）。'
+        KEY_WEEKDAY_STYLE: [
+          '曜日表記',
+          '中国語小字（週日〜週六）・中国語大字（週壹〜週陸）・日本式中央1文字（日〜土）から選択します。',
+          ['中国語・小字（週一〜週六）', '中国語・大字（週壹〜週陸）', '日本式（日月火水木金土）']
         ],
         KEY_ANIMATION_ENABLED: [
           '回転・ベルトアニメーションを有効化',
@@ -289,6 +280,17 @@ module.exports = function(minified) {
         if (entry.length > 1) {
           keyItem.$element.select('.description').set('innerHTML', entry[1]);
         }
+        if (entry.length > 2 && entry[2] && keyItem.$manipulatorTarget) {
+          var $opts = keyItem.$manipulatorTarget.select('option');
+          var labels = entry[2];
+          for (var oi = 0; oi < labels.length && oi < $opts.length; oi++) {
+            $opts[oi].innerHTML = labels[oi];
+          }
+          var selIdx = keyItem.$manipulatorTarget.get('selectedIndex');
+          if (selIdx >= 0 && selIdx < $opts.length && $opts[selIdx]) {
+            keyItem.$element.select('.value').set('innerHTML', $opts[selIdx].innerHTML);
+          }
+        }
       }
     }
   }
@@ -300,8 +302,7 @@ module.exports = function(minified) {
     var minuteUpper = clayConfig.getItemByMessageKey('KEY_MINUTE_UPPERCASE');
     var monthUpper = clayConfig.getItemByMessageKey('KEY_MONTH_UPPERCASE');
     var dayUpper = clayConfig.getItemByMessageKey('KEY_DAY_UPPERCASE');
-    var jpWeekday = clayConfig.getItemByMessageKey('KEY_JP_WEEKDAY');
-    var weekUpper = clayConfig.getItemByMessageKey('KEY_WEEK_UPPERCASE');
+    var weekdayStyle = clayConfig.getItemByMessageKey('KEY_WEEKDAY_STYLE');
     var animEnabled = clayConfig.getItemByMessageKey('KEY_ANIMATION_ENABLED');
     var soundEnabled = clayConfig.getItemByMessageKey('KEY_SOUND_ENABLED');
     var quietEnabled = clayConfig.getItemByMessageKey('KEY_QUIET_HOURS_ENABLED');
@@ -327,16 +328,15 @@ module.exports = function(minified) {
 
     function syncChineseOptions() {
       var showChinese = useArabic ? !useArabic.get() : true;
-      var jpWeekOn = jpWeekday ? !!jpWeekday.get() : false;
+      var weekUpperOn = weekdayStyle ? (String(weekdayStyle.get()) === '1') : false;
       setVisible(chineseOnlyKeys, showChinese);
-      setVisible(['KEY_WEEK_UPPERCASE'], !jpWeekOn);
       var anyUpper = (showChinese && (
                         (hourUpper && hourUpper.get()) ||
                         (minuteUpper && minuteUpper.get()) ||
                         (monthUpper && monthUpper.get()) ||
                         (dayUpper && dayUpper.get())
                      )) ||
-                     (!jpWeekOn && (weekUpper && weekUpper.get()));
+                     weekUpperOn;
       setVisible(['KEY_JP_DAIJI'], !!anyUpper);
     }
 
@@ -386,11 +386,8 @@ module.exports = function(minified) {
     if (dayUpper) {
       dayUpper.on('change', syncChineseOptions);
     }
-    if (jpWeekday) {
-      jpWeekday.on('change', syncChineseOptions);
-    }
-    if (weekUpper) {
-      weekUpper.on('change', syncChineseOptions);
+    if (weekdayStyle) {
+      weekdayStyle.on('change', syncChineseOptions);
     }
     if (animEnabled) {
       animEnabled.on('change', syncAnimAndSound);

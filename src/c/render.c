@@ -1,5 +1,6 @@
 #include "render.h"
 #include "glyph_atlas.h"
+#include "time_format.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -532,8 +533,7 @@ static void draw_mechanical_chassis(uint8_t *fb_data, int stride,
     }
     if (state->week_anim_p < 1000) {
         int wsteps = render_week_belt_steps(state->prev_week[1], state->week[1],
-                                            state->jp_weekday, state->week_uppercase,
-                                            state->jp_daiji);
+                                            state->weekday_style, state->jp_daiji);
         if (wsteps > 0) {
             gear_rot += (state->week_anim_p * 5460 * wsteps) / 1000;
         }
@@ -1107,15 +1107,16 @@ static const uint8_t WEEK_TRACK_JP[7] = {
     WEEK_RI, WEEK_YUE, WEEK_HUO, WEEK_SHUI, WEEK_MU, WEEK_JIN, WEEK_TU
 };
 
-static const uint8_t *get_week_track(bool jp_weekday, bool week_uppercase, bool jp_daiji) {
-    if (jp_weekday) return WEEK_TRACK_JP;
-    if (!week_uppercase) return WEEK_TRACK_ZH_LOWER;
-    return jp_daiji ? WEEK_TRACK_ZH_UPPER_JP : WEEK_TRACK_ZH_UPPER;
+static const uint8_t *get_week_track(uint8_t weekday_style, bool jp_daiji) {
+    if (weekday_style == WEEKDAY_STYLE_JP) return WEEK_TRACK_JP;
+    if (weekday_style == WEEKDAY_STYLE_ZH_UPPER) {
+        return jp_daiji ? WEEK_TRACK_ZH_UPPER_JP : WEEK_TRACK_ZH_UPPER;
+    }
+    return WEEK_TRACK_ZH_LOWER;
 }
 
-static int find_in_week_track(uint8_t day_glyph, bool jp_weekday,
-                              bool week_uppercase, bool jp_daiji) {
-    const uint8_t *track = get_week_track(jp_weekday, week_uppercase, jp_daiji);
+static int find_in_week_track(uint8_t day_glyph, uint8_t weekday_style, bool jp_daiji) {
+    const uint8_t *track = get_week_track(weekday_style, jp_daiji);
     for (int i = 0; i < 7; i++) {
         if (track[i] == day_glyph) return i;
     }
@@ -1123,20 +1124,20 @@ static int find_in_week_track(uint8_t day_glyph, bool jp_weekday,
 }
 
 int render_week_belt_steps(uint8_t prev_day_glyph, uint8_t curr_day_glyph,
-                           bool jp_weekday, bool week_uppercase, bool jp_daiji) {
+                           uint8_t weekday_style, bool jp_daiji) {
     if (prev_day_glyph == curr_day_glyph) return 0;
-    int idx_prev = find_in_week_track(prev_day_glyph, jp_weekday, week_uppercase, jp_daiji);
-    int idx_curr = find_in_week_track(curr_day_glyph, jp_weekday, week_uppercase, jp_daiji);
+    int idx_prev = find_in_week_track(prev_day_glyph, weekday_style, jp_daiji);
+    int idx_curr = find_in_week_track(curr_day_glyph, weekday_style, jp_daiji);
     return (idx_curr - idx_prev + 7) % 7;
 }
 
 static void draw_weekday_tread(uint8_t *fb_data, int stride,
                                const WatchDisplayState *state,
                                const ResolvedTheme *rt) {
-    const bool jp = state->jp_weekday;
-    const bool wu = state->week_uppercase;
+    const uint8_t ws = state->weekday_style;
+    const bool jp = (ws == WEEKDAY_STYLE_JP);
     const bool jd = state->jp_daiji;
-    const uint8_t *track = get_week_track(jp, wu, jd);
+    const uint8_t *track = get_week_track(ws, jd);
     const int belt_x0 = 161;
     const int belt_x1 = 193;
     const int belt_y0 = 9;
@@ -1178,7 +1179,7 @@ static void draw_weekday_tread(uint8_t *fb_data, int stride,
     fb_fill_rect(fb_data, stride, belt_x0 - 1, belt_y0, 1, belt_y1 - belt_y0, rt->mech);
     fb_fill_rect(fb_data, stride, belt_x1, belt_y0, 1, belt_y1 - belt_y0, rt->mech);
 
-    int steps = render_week_belt_steps(state->prev_week[1], state->week[1], jp, wu, jd);
+    int steps = render_week_belt_steps(state->prev_week[1], state->week[1], ws, jd);
     int offset_y = calc_unidir_offset(steps, week_pitch, state->week_anim_p);
 
     for (int py = belt_y0; py < belt_y1; py++) {
@@ -1190,7 +1191,7 @@ static void draw_weekday_tread(uint8_t *fb_data, int stride,
         }
     }
 
-    int idx_curr = find_in_week_track(state->week[1], jp, wu, jd);
+    int idx_curr = find_in_week_track(state->week[1], ws, jd);
     int center_rel = -(offset_y / week_pitch);
 
     for (int rel = center_rel - 2; rel <= center_rel + 2; rel++) {

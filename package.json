@@ -57,8 +57,7 @@
       "KEY_SFX_FLIP_ENABLED": 27,
       "KEY_COLOR_TREAD_DIM": 28,
       "KEY_JP_DAIJI": 29,
-      "KEY_JP_WEEKDAY": 30,
-      "KEY_WEEK_UPPERCASE": 31
+      "KEY_WEEKDAY_STYLE": 30
     },
     "resources": {
       "media": [
