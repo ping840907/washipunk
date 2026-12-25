@@ -292,6 +292,13 @@
         "min": 0,
         "max": 23,
         "step": 1
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_QUIET_DISABLE_ANIM",
+        "label": "靜音期間同步停用動畫",
+        "description": "開啟後，當處於手錶 Quiet Time（已啟用連動）或自訂安靜時段內時，除靜音外亦會暫停翻轉與履帶動畫改為靜態切換（節省電量）。",
+        "defaultValue": false
       }
     ]
   },

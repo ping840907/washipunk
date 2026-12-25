@@ -98,6 +98,7 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_QUIET_HOURS_ENABLED, &s_settings->quiet_hours_enabled, &changed);
     handle_u8_tuple(iter, MESSAGE_KEY_KEY_QUIET_START_HOUR, &s_settings->quiet_start_hour, 0, 23, &changed);
     handle_u8_tuple(iter, MESSAGE_KEY_KEY_QUIET_END_HOUR, &s_settings->quiet_end_hour, 0, 23, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_QUIET_DISABLE_ANIM, &s_settings->quiet_disable_anim, &changed);
 #endif
 
 #ifdef PBL_COLOR
@@ -144,6 +145,7 @@ void settings_init(WatchSettings *settings, SettingsChangedCallback on_changed) 
     s_settings->quiet_hours_enabled = read_bool_or_default(MESSAGE_KEY_KEY_QUIET_HOURS_ENABLED, false);
     s_settings->quiet_start_hour = read_u8_or_default(MESSAGE_KEY_KEY_QUIET_START_HOUR, 23, 0, 23);
     s_settings->quiet_end_hour = read_u8_or_default(MESSAGE_KEY_KEY_QUIET_END_HOUR, 7, 0, 23);
+    s_settings->quiet_disable_anim = read_bool_or_default(MESSAGE_KEY_KEY_QUIET_DISABLE_ANIM, false);
 #endif
     s_settings->min_slope_reverse = read_bool_or_default(MESSAGE_KEY_KEY_MIN_SLOPE_REVERSE, false);
     s_settings->use_arabic = read_bool_or_default(MESSAGE_KEY_KEY_USE_ARABIC, false);

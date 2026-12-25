@@ -84,7 +84,11 @@ module.exports = function(minified) {
           '開啟後展開起訖時間設定，在指定時段內自動靜音（支援跨午夜，例如 23 時至 7 時）。'
         ],
         KEY_QUIET_START_HOUR: ['安靜時段開始（時，24 小時制）'],
-        KEY_QUIET_END_HOUR: ['安靜時段結束（時，24 小時制）']
+        KEY_QUIET_END_HOUR: ['安靜時段結束（時，24 小時制）'],
+        KEY_QUIET_DISABLE_ANIM: [
+          '靜音期間同步停用動畫',
+          '開啟後，當處於手錶 Quiet Time（已啟用連動）或自訂安靜時段內時，除靜音外亦會暫停翻轉與履帶動畫改為靜態切換（節省電量）。'
+        ]
       }
     },
     en: {
@@ -169,7 +173,11 @@ module.exports = function(minified) {
           'Expands start/end sliders to mute automatically during the selected hours (supports overnight, e.g. 23 to 7).'
         ],
         KEY_QUIET_START_HOUR: ['Quiet Hours Start (24h)'],
-        KEY_QUIET_END_HOUR: ['Quiet Hours End (24h)']
+        KEY_QUIET_END_HOUR: ['Quiet Hours End (24h)'],
+        KEY_QUIET_DISABLE_ANIM: [
+          'Disable Animations During Quiet',
+          'When on, pauses flip & tread animations (switches statically to save battery) whenever followed Quiet Time or Quiet Hours is active.'
+        ]
       }
     },
     ja: {
@@ -254,7 +262,11 @@ module.exports = function(minified) {
           '開始・終了時刻を展開し、指定時間帯は自動消音します（例：23時〜7時の日またぎ対応）。'
         ],
         KEY_QUIET_START_HOUR: ['消音開始時刻（時・24時間制）'],
-        KEY_QUIET_END_HOUR: ['消音終了時刻（時・24時間制）']
+        KEY_QUIET_END_HOUR: ['消音終了時刻（時・24時間制）'],
+        KEY_QUIET_DISABLE_ANIM: [
+          '消音中はアニメーションも停止',
+          'オン時、連動中の Quiet Time またはおやすみ時間帯の間は消音に加えてアニメーションも停止し、静止切替にします（省電力）。'
+        ]
       }
     }
   };
@@ -343,6 +355,7 @@ module.exports = function(minified) {
     var weekdayStyle = clayConfig.getItemByMessageKey('KEY_WEEKDAY_STYLE');
     var animEnabled = clayConfig.getItemByMessageKey('KEY_ANIMATION_ENABLED');
     var soundEnabled = clayConfig.getItemByMessageKey('KEY_SOUND_ENABLED');
+    var followQuiet = clayConfig.getItemByMessageKey('KEY_FOLLOW_QUIET_TIME');
     var quietEnabled = clayConfig.getItemByMessageKey('KEY_QUIET_HOURS_ENABLED');
 
     var colorKeys = [
@@ -394,15 +407,18 @@ module.exports = function(minified) {
         setVisible(['KEY_SOUND_ENABLED'], false);
         setVisible(soundDetailKeys, false);
         setVisible(quietHourKeys, false);
+        setVisible(['KEY_QUIET_DISABLE_ANIM'], false);
         return;
       }
       var animOn = animEnabled ? !!animEnabled.get() : true;
       var soundOn = animOn && (soundEnabled ? !!soundEnabled.get() : true);
+      var followOn = soundOn && (followQuiet ? !!followQuiet.get() : true);
       var quietOn = soundOn && (quietEnabled ? !!quietEnabled.get() : false);
 
       setVisible(['KEY_SOUND_ENABLED'], animOn);
       setVisible(soundDetailKeys, soundOn);
       setVisible(quietHourKeys, quietOn);
+      setVisible(['KEY_QUIET_DISABLE_ANIM'], followOn || quietOn);
     }
 
     if (isBW) {
@@ -455,6 +471,9 @@ module.exports = function(minified) {
     }
     if (soundEnabled) {
       soundEnabled.on('change', syncAnimAndSound);
+    }
+    if (followQuiet) {
+      followQuiet.on('change', syncAnimAndSound);
     }
     if (quietEnabled) {
       quietEnabled.on('change', syncAnimAndSound);

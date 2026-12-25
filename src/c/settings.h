@@ -22,6 +22,7 @@ typedef struct {
     bool quiet_hours_enabled;
     uint8_t quiet_start_hour;
     uint8_t quiet_end_hour;
+    bool quiet_disable_anim;
 #endif
     bool min_slope_reverse;
     bool use_arabic;

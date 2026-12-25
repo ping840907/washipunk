@@ -188,7 +188,23 @@ static void refresh_time(struct tm *t, bool animate) {
     bool hour_changed = (memcmp(s_state.hour, next_st.hour, sizeof(s_state.hour)) != 0);
     bool date_changed = (memcmp(s_state.date, next_st.date, sizeof(s_state.date)) != 0);
 
-    if (animate && s_settings.animation_enabled) {
+#ifdef PBL_SPEAKER
+    bool is_quiet = false;
+    bool allow_anim = animate && s_settings.animation_enabled;
+    if (allow_anim) {
+        bool in_quiet_hours = is_in_quiet_hours(t->tm_hour, s_settings.quiet_hours_enabled,
+                                                s_settings.quiet_start_hour, s_settings.quiet_end_hour);
+        bool in_system_quiet = s_settings.follow_quiet_time && quiet_time_is_active();
+        is_quiet = in_quiet_hours || in_system_quiet;
+        if (s_settings.sound_enabled && s_settings.quiet_disable_anim && is_quiet) {
+            allow_anim = false;
+        }
+    }
+#else
+    bool allow_anim = animate && s_settings.animation_enabled;
+#endif
+
+    if (allow_anim) {
 #ifdef PBL_SPEAKER
         uint16_t tread_ms = 0;
         uint16_t flip_ms = 0;
@@ -268,10 +284,7 @@ static void refresh_time(struct tm *t, bool animate) {
             stop_anim_timer();
             s_anim_timer = app_timer_register(ANIM_STEP_MS, anim_timer_cb, NULL);
 #ifdef PBL_SPEAKER
-            bool in_quiet_hours = is_in_quiet_hours(t->tm_hour, s_settings.quiet_hours_enabled,
-                                                    s_settings.quiet_start_hour, s_settings.quiet_end_hour);
-            bool in_system_quiet = s_settings.follow_quiet_time && quiet_time_is_active();
-            if (s_settings.sound_enabled && !in_quiet_hours && !in_system_quiet && s_settings.sound_volume > 0) {
+            if (s_settings.sound_enabled && !is_quiet && s_settings.sound_volume > 0) {
                 uint16_t raw_gear_ms = (tread_ms > flip_ms) ? tread_ms : flip_ms;
                 uint16_t play_tread_ms = s_settings.sfx_tread_enabled ? tread_ms : 0;
                 uint16_t play_gear_ms  = s_settings.sfx_gear_enabled  ? raw_gear_ms : 0;

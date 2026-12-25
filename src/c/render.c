@@ -1243,6 +1243,37 @@ static void draw_linkage_rod(const FbCanvas *c, const ResolvedTheme *rt,
         draw_screw(c, rt, x1, y1);
     }
 }
+
+static void draw_guide_slot(const FbCanvas *c, const ResolvedTheme *rt,
+                            int x0, int y0, int x1, int y1) {
+    // Subtle recessed cam guide track showing the detent pivot's travel path
+    for (int s = 0; s <= 4; s++) {
+        int px = x0 + ((x1 - x0) * s + 2) / 4;
+        int py = y0 + ((y1 - y0) * s + 2) / 4;
+        fb_fill_rect(c, px - 1, py - 1, 3, 3, rt->mech_lo);
+        fb_put_pixel(c, px, py, GColorBlackARGB8);
+    }
+}
+
+static int anim_trapezoid(int p) {
+    if (p <= 0 || p >= 1000) return 0;
+    if (p < 180) return (p * 1000) / 180;
+    if (p > 820) return ((1000 - p) * 1000) / 180;
+    return 1000;
+}
+
+static int compute_linkage_engage(const WatchDisplayState *state) {
+    int e = 0;
+    int v;
+    v = anim_trapezoid(state->hour_anim_p); if (v > e) e = v;
+    v = anim_trapezoid(state->week_anim_p); if (v > e) e = v;
+    v = anim_trapezoid(state->date_anim_p); if (v > e) e = v;
+    for (int i = 0; i < 4; i++) {
+        v = anim_trapezoid(state->min_anim_p[i]);
+        if (v > e) e = v;
+    }
+    return e;
+}
 #endif
 
 // ==================== Unified Skeletonized Chassis ====================
@@ -1422,17 +1453,24 @@ static void draw_mechanical_chassis(const FbCanvas *c,
     draw_bearing_bracket(c, rt, 21, DATE_SHAFT_Y, true);
     draw_bearing_bracket(c, rt, 238, DATE_SHAFT_Y, false);
 
-    // 6. Articulated connecting rods (subtle +-2px eccentric crank driven by gear_rot)
-    int crank_dx = (cos_lookup(gear_rot) * 2) / TRIG_MAX_RATIO;
-    int crank_dy = (sin_lookup(gear_rot) * 2) / TRIG_MAX_RATIO;
-    draw_linkage_rod(c, rt, 74 + crank_dx, 31 + crank_dy, 26, HOUR_SHAFT_Y, 2, true, true);
-    draw_linkage_rod(c, rt, 186 - crank_dx, 31 + crank_dy, 234, HOUR_SHAFT_Y, 2, true, true);
+    // 6. Articulated detent/clutch levers: smoothly lift outward along guide slots when any
+    //    gear train runs, hold steady while running, and smoothly seat back home on settle.
+    int engage = compute_linkage_engage(state);
+    int lift_x = (engage * 3 + 500) / 1000; // 0..3 px outward
+    int lift_y = (engage * 4 + 500) / 1000; // 0..4 px outward (5px travel)
+    draw_guide_slot(c, rt, 74, 31, 71, 27);
+    draw_guide_slot(c, rt, 186, 31, 189, 27);
+    draw_guide_slot(c, rt, 74, 229, 71, 233);
+    draw_guide_slot(c, rt, 186, 229, 189, 233);
+
+    draw_linkage_rod(c, rt, 74 - lift_x, 31 - lift_y, 26, HOUR_SHAFT_Y, 2, true, true);
+    draw_linkage_rod(c, rt, 186 + lift_x, 31 - lift_y, 234, HOUR_SHAFT_Y, 2, true, true);
     draw_linkage_rod(c, rt, 26, HOUR_SHAFT_Y, 17, 115, 2, false, false);
     draw_linkage_rod(c, rt, 17, 157, 27, DATE_SHAFT_Y, 2, false, false);
     draw_linkage_rod(c, rt, 234, HOUR_SHAFT_Y, 243, 115, 2, false, false);
     draw_linkage_rod(c, rt, 243, 157, 233, DATE_SHAFT_Y, 2, false, false);
-    draw_linkage_rod(c, rt, 74 - crank_dx, 229 - crank_dy, 27, DATE_SHAFT_Y, 2, true, true);
-    draw_linkage_rod(c, rt, 186 + crank_dx, 229 - crank_dy, 233, DATE_SHAFT_Y, 2, true, true);
+    draw_linkage_rod(c, rt, 74 - lift_x, 229 + lift_y, 27, DATE_SHAFT_Y, 2, true, true);
+    draw_linkage_rod(c, rt, 186 + lift_x, 229 + lift_y, 233, DATE_SHAFT_Y, 2, true, true);
 
     // 7. Diagonal case-mounting clamps, rail mounting blocks & junction screws
     draw_case_clamp(c, rt, 54, 34);
