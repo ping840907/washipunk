@@ -81,19 +81,19 @@
           "type": "raw",
           "name": "GLYPH_ATLAS_WEEK",
           "file": "data/week_atlas.bin",
-          "targetPlatforms": ["emery"]
+          "targetPlatforms": ["emery", "gabbro"]
         },
         {
           "type": "raw",
           "name": "GLYPH_ATLAS_MIN",
           "file": "data/min_atlas.bin",
-          "targetPlatforms": ["emery", "gabbro"]
+          "targetPlatforms": ["emery"]
         },
         {
           "type": "raw",
           "name": "GLYPH_ATLAS_DATE",
           "file": "data/date_atlas.bin",
-          "targetPlatforms": ["emery"]
+          "targetPlatforms": ["emery", "gabbro"]
         },
         {
           "type": "raw",
@@ -103,14 +103,8 @@
         },
         {
           "type": "raw",
-          "name": "GLYPH_ATLAS_WEEK_GABBRO",
-          "file": "data/week_atlas_gabbro.bin",
-          "targetPlatforms": ["gabbro"]
-        },
-        {
-          "type": "raw",
-          "name": "GLYPH_ATLAS_DATE_GABBRO",
-          "file": "data/date_atlas_gabbro.bin",
+          "name": "GLYPH_ATLAS_MIN_GABBRO",
+          "file": "data/min_atlas_gabbro.bin",
           "targetPlatforms": ["gabbro"]
         },
         {

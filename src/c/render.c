@@ -104,79 +104,79 @@ static const int MIN_BELT_CX[4] = { 23, 55, 87, 120 };
 #define ROUND_INNER_R 125
 
 #define RES_ID_ATLAS_HOUR RESOURCE_ID_GLYPH_ATLAS_HOUR_GABBRO
-#define RES_ID_ATLAS_WEEK RESOURCE_ID_GLYPH_ATLAS_WEEK_GABBRO
-#define RES_ID_ATLAS_MIN  RESOURCE_ID_GLYPH_ATLAS_MIN
-#define RES_ID_ATLAS_DATE RESOURCE_ID_GLYPH_ATLAS_DATE_GABBRO
+#define RES_ID_ATLAS_WEEK RESOURCE_ID_GLYPH_ATLAS_WEEK
+#define RES_ID_ATLAS_MIN  RESOURCE_ID_GLYPH_ATLAS_MIN_GABBRO
+#define RES_ID_ATLAS_DATE RESOURCE_ID_GLYPH_ATLAS_DATE
 
-#define HOUR_X0 44
+#define HOUR_X0 43
 #define HOUR_PITCH 45
 #define HOUR_Y 38
-#define HOUR_W 42
-#define HOUR_H 55
+#define HOUR_W 43
+#define HOUR_H 53
 #define HOUR_PAD_X 1
-#define HOUR_PAD_Y 5
-#define HOUR_SHAFT_Y 66
+#define HOUR_PAD_Y 4
+#define HOUR_SHAFT_Y 64
 #define HOUR_CH 4
 #define HOUR_RETRACT_X 4
 #define HOUR_RETRACT_Y 5
 #define HOUR_NOTCH_W 9
 
-#define WEEK_X0 185
-#define WEEK_X1 213
+#define WEEK_X0 183
+#define WEEK_X1 211
 #define WEEK_Y0 40
-#define WEEK_Y1 94
+#define WEEK_Y1 92
 #define WEEK_ROLLER_TOP_Y 37
-#define WEEK_ROLLER_BOT_Y 94
+#define WEEK_ROLLER_BOT_Y 92
 #define WEEK_ROLLER_H 3
 #define WEEK_SHADOW_PX 6
-#define WEEK_GLYPH_X 189
-#define WEEK_SEP_X 195
+#define WEEK_GLYPH_X 186
+#define WEEK_SEP_X 193
 #define WEEK_SEP_W 8
-#define WEEK_ZH_WIN_Y0 43
-#define WEEK_ZH_WIN_Y1 91
+#define WEEK_ZH_WIN_Y0 42
+#define WEEK_ZH_WIN_Y1 90
 #define WEEK_ZH_PITCH 48
-#define WEEK_ZH_CY0 55
-#define WEEK_ZH_CY1 79
-#define WEEK_JP_WIN_Y0 51
-#define WEEK_JP_WIN_Y1 83
+#define WEEK_ZH_CY0 54
+#define WEEK_ZH_CY1 78
+#define WEEK_JP_WIN_Y0 50
+#define WEEK_JP_WIN_Y1 82
 #define WEEK_JP_PITCH 32
-#define WEEK_JP_CY 67
+#define WEEK_JP_CY 66
 
-#define MIN_BELT_CY 138
-#define MIN_HALF_L 38
+#define MIN_BELT_CY 136
+#define MIN_HALF_L 37
 #define MIN_ROLLER_THICK 3
 #define MIN_PLAQUE_HALF_L 35
-#define MIN_PLAQUE_HALF_W 21
+#define MIN_PLAQUE_HALF_W 24
 #define MIN_SCAN_HALF_Y 50
-#define MIN_AP_Y0 118
-#define MIN_AP_Y1 158
-#define MIN_HALF_W 19
-#define MIN_EDGE_W 20
-#define MIN_S_PITCH 40
-#define MIN_SPROCKET_D0 17
-#define MIN_SPROCKET_D1 18
-#define MIN_GLYPH_CLIP_D 16
+#define MIN_AP_Y0 115
+#define MIN_AP_Y1 157
+#define MIN_HALF_W 22
+#define MIN_EDGE_W 23
+#define MIN_S_PITCH 42
+#define MIN_SPROCKET_D0 20
+#define MIN_SPROCKET_D1 21
+#define MIN_GLYPH_CLIP_D 18
 #define MIN_ROLLER_SCAN_Y 8
-#define MIN_ROLLER_SCAN_X 25
-#define MIN_BELT_SCAN_X 25
-#define MIN_PLAQUE_SCAN_X 27
+#define MIN_ROLLER_SCAN_X 28
+#define MIN_BELT_SCAN_X 28
+#define MIN_PLAQUE_SCAN_X 30
 #define MIN_BELT_RETRACT_L 5
 #define MIN_BELT_RETRACT_W 3
 #define MIN_SCREW_SMALL 0
-#define MIN_RAIL_X0 16
-#define MIN_RAIL_X1 244
-#define MIN_PTR_X_L 12
-#define MIN_PTR_X_R 242
-static const int MIN_BELT_CX[4] = { 56, 105, 154, 203 };
+#define MIN_RAIL_X0 11
+#define MIN_RAIL_X1 249
+#define MIN_PTR_X_L 10
+#define MIN_PTR_X_R 246
+static const int MIN_BELT_CX[4] = { 48, 102, 157, 212 };
 
-#define DATE_X0 44
-#define DATE_PITCH 25
-#define DATE_Y 184
-#define DATE_W 23
+#define DATE_X0 40
+#define DATE_PITCH 26
+#define DATE_Y 181
+#define DATE_W 24
 #define DATE_H 36
 #define DATE_PAD_X 1
-#define DATE_PAD_Y 6
-#define DATE_SHAFT_Y 202
+#define DATE_PAD_Y 5
+#define DATE_SHAFT_Y 199
 #define DATE_CH 2
 #define DATE_RETRACT_X 2
 #define DATE_RETRACT_Y 3
@@ -1065,6 +1065,186 @@ static void draw_skeleton_bridge(const FbCanvas *c, const ResolvedTheme *rt,
     fb_fill_rect(c, x, y + h - 1, w, 1, rt->mech_lo);
 }
 
+#if defined(PBL_PLATFORM_GABBRO)
+static void draw_jewel_pivot(const FbCanvas *c, const ResolvedTheme *rt,
+                             int cx, int cy, int r_collar) {
+    int r2 = r_collar * r_collar;
+    for (int dy = -r_collar; dy <= r_collar; dy++) {
+        for (int dx = -r_collar; dx <= r_collar; dx++) {
+            int d2 = dx * dx + dy * dy;
+            if (d2 > r2) continue;
+            uint8_t col;
+            if (d2 <= 1) {
+                col = rt->accent;
+            } else if (d2 <= 3) {
+                col = rt->accent_dim;
+            } else if (d2 == r2 || dx + dy >= r_collar) {
+                col = rt->mech_lo;
+            } else if (dx + dy < 0) {
+                col = rt->mech_hi;
+            } else {
+                col = rt->mech;
+            }
+            fb_put_pixel(c, cx + dx, cy + dy, col);
+        }
+    }
+}
+
+static void draw_case_clamp(const FbCanvas *c, const ResolvedTheme *rt,
+                            int cx, int cy) {
+    // Beveled 9x9 octagonal mounting lug bolted to the case rim
+    for (int dy = -4; dy <= 4; dy++) {
+        for (int dx = -4; dx <= 4; dx++) {
+            int adx = dx < 0 ? -dx : dx;
+            int ady = dy < 0 ? -dy : dy;
+            if (adx + ady > 6) continue;
+            bool edge = (adx == 4 || ady == 4 || adx + ady == 6);
+            uint8_t col;
+            if (edge) {
+                col = (dx + dy < 0) ? rt->mech_hi : GColorBlackARGB8;
+            } else if (dx + dy < -2) {
+                col = rt->mech_hi;
+            } else if (dx + dy > 2) {
+                col = rt->mech_lo;
+            } else {
+                col = rt->mech;
+            }
+            fb_put_pixel(c, cx + dx, cy + dy, col);
+        }
+    }
+    draw_screw(c, rt, cx, cy);
+}
+
+static void draw_arc_bridge(const FbCanvas *c, const ResolvedTheme *rt,
+                            int r_in, int r_out,
+                            int x_min, int x_max, int y_min, int y_max,
+                            int slot_mod) {
+    int r_in2 = r_in * r_in;
+    int r_out2 = r_out * r_out;
+    int r_in_b2 = (r_in + 1) * (r_in + 1);
+    int r_out_b2 = (r_out - 1) * (r_out - 1);
+    int r_mid_in = r_in + 3;
+    int r_mid_out = r_out - 3;
+    int r_mid_in2 = r_mid_in * r_mid_in;
+    int r_mid_out2 = r_mid_out * r_mid_out;
+
+    if (y_min < 0) y_min = 0;
+    if (y_max >= SCREEN_H) y_max = SCREEN_H - 1;
+    if (x_min < 0) x_min = 0;
+    if (x_max >= SCREEN_W) x_max = SCREEN_W - 1;
+
+    // Select axis roughly tangent to the arc for clean, distinct lightening pockets
+    bool horiz = (x_max - x_min) >= (y_max - y_min);
+
+    for (int py = y_min; py <= y_max; py++) {
+        int dy = py - ROUND_CY;
+        int dy2 = dy * dy;
+        int rx0 = x_min, rx1 = x_max + 1;
+        uint8_t *row;
+        if (!fb_clip_row_x(c, py, &rx0, &rx1, &row)) continue;
+        for (int px = rx0; px < rx1; px++) {
+            int dx = px - ROUND_CX;
+            int d2 = dx * dx + dy2;
+            if (d2 < r_in2 || d2 > r_out2) continue;
+            if (d2 >= r_out_b2) {
+                row[px] = (dx + dy < 0) ? rt->mech_hi : GColorBlackARGB8;
+            } else if (d2 <= r_in_b2) {
+                row[px] = (dx + dy < 0) ? GColorBlackARGB8 : rt->mech_hi;
+            } else if (slot_mod > 0 && d2 >= r_mid_in2 && d2 <= r_mid_out2) {
+                int coord = horiz ? px : py;
+                int phase = coord % slot_mod;
+                if (phase >= 4 && phase < slot_mod - 4) {
+                    row[px] = (phase == 4) ? rt->mech_lo : GColorBlackARGB8;
+                } else {
+                    row[px] = (dx + dy < 0) ? rt->mech_hi : rt->mech;
+                }
+            } else {
+                row[px] = (dx + dy < 0) ? rt->mech_hi : rt->mech;
+            }
+        }
+    }
+}
+
+static void draw_linkage_rod(const FbCanvas *c, const ResolvedTheme *rt,
+                             int x0, int y0, int x1, int y1,
+                             int half_w, bool jewel0, bool jewel1) {
+    int dx = x1 - x0;
+    int dy = y1 - y0;
+    int64_t len2 = (int64_t)dx * dx + (int64_t)dy * dy;
+    if (len2 == 0) return;
+
+    int pad = half_w + 3;
+    int bx0 = (x0 < x1 ? x0 : x1) - pad;
+    int bx1 = (x0 > x1 ? x0 : x1) + pad;
+    int by0 = (y0 < y1 ? y0 : y1) - pad;
+    int by1 = (y0 > y1 ? y0 : y1) + pad;
+    if (by0 < 0) by0 = 0;
+    if (by1 >= SCREEN_H) by1 = SCREEN_H - 1;
+    if (bx0 < 0) bx0 = 0;
+    if (bx1 >= SCREEN_W) bx1 = SCREEN_W - 1;
+
+    // Integer squared thresholds (inner body, highlight core, dark outer border)
+    int64_t hw_in = (int64_t)half_w * half_w;
+    int64_t hw_out = (int64_t)(half_w + 1) * (half_w + 1);
+    int64_t len_approx = 1;
+    while (len_approx * len_approx < len2) len_approx++;
+    // Unit-ish normal pointing upper-left for bevel highlight
+    int nx = -dy, ny = dx;
+    if (nx + ny > 0) { nx = -nx; ny = -ny; }
+
+    for (int py = by0; py <= by1; py++) {
+        int rx0 = bx0, rx1 = bx1 + 1;
+        uint8_t *row;
+        if (!fb_clip_row_x(c, py, &rx0, &rx1, &row)) continue;
+        for (int px = rx0; px < rx1; px++) {
+            int vx = px - x0;
+            int vy = py - y0;
+            int64_t proj = (int64_t)vx * dx + (int64_t)vy * dy;
+            int64_t ex, ey;
+            if (proj <= 0) {
+                ex = vx; ey = vy;
+            } else if (proj >= len2) {
+                ex = px - x1; ey = py - y1;
+            } else {
+                // Perpendicular distance squared * len2 = cross^2
+                int64_t cross = (int64_t)vx * dy - (int64_t)vy * dx;
+                int64_t cross2 = cross * cross;
+                if (cross2 > hw_out * len2) continue;
+                if (cross2 > hw_in * len2) {
+                    row[px] = GColorBlackARGB8;
+                } else {
+                    int64_t side = (int64_t)vx * nx + (int64_t)vy * ny;
+                    if (cross2 >= (int64_t)(half_w - 1) * (half_w - 1) * len2 && half_w >= 2) {
+                        row[px] = (side >= 0) ? rt->mech_hi : rt->mech_lo;
+                    } else {
+                        row[px] = (side > (len_approx / 3)) ? rt->mech_hi : rt->mech;
+                    }
+                }
+                continue;
+            }
+            int64_t d2 = ex * ex + ey * ey;
+            if (d2 <= hw_in) {
+                row[px] = rt->mech;
+            } else if (d2 <= hw_out) {
+                row[px] = GColorBlackARGB8;
+            }
+        }
+    }
+
+    int r_end = half_w + 2;
+    if (jewel0) {
+        draw_jewel_pivot(c, rt, x0, y0, r_end);
+    } else {
+        draw_screw(c, rt, x0, y0);
+    }
+    if (jewel1) {
+        draw_jewel_pivot(c, rt, x1, y1, r_end);
+    } else {
+        draw_screw(c, rt, x1, y1);
+    }
+}
+#endif
+
 // ==================== Unified Skeletonized Chassis ====================
 
 static int32_t compute_gear_rot(const WatchDisplayState *state) {
@@ -1150,21 +1330,30 @@ static void draw_mechanical_chassis(const FbCanvas *c,
     draw_screw(c, rt, 111, 131);
 
 #elif defined(PBL_PLATFORM_GABBRO)
-    // Round 260x260 skeleton bridges tailored to circular case
-    draw_skeleton_bridge(c, rt, 18, 94, 224, 5);
-    draw_skeleton_bridge(c, rt, 18, 178, 224, 5);
-    draw_skeleton_bridge(c, rt, 178, 39, 5, 144);
+    // Round 260x260 skeletonized movement with perimeter C-flanges, arched bridges & crank linkages
+    // 1. Perimeter C-flanges hugging the circular case (notched around 9/3 o'clock cardinal jewels)
+    draw_arc_bridge(c, rt, 113, 121, 8, 46, 48, 124, 20);
+    draw_arc_bridge(c, rt, 113, 121, 8, 46, 136, 212, 20);
+    draw_arc_bridge(c, rt, 113, 121, 214, 252, 48, 124, 20);
+    draw_arc_bridge(c, rt, 113, 121, 214, 252, 136, 212, 20);
 
-    // Subtle bridge graduation marks
-    for (int gx = 52; gx < 172; gx += 12) {
-        fb_fill_rect(c, gx, 96, 1, 2, rt->mech_lo);
-        fb_fill_rect(c, gx, 180, 1, 2, rt->mech_lo);
+    // 2. Full-span structural cross-bridges & vertical spine
+    draw_skeleton_bridge(c, rt, 12, 92, 236, 5);
+    draw_skeleton_bridge(c, rt, 14, 176, 232, 5);
+    draw_skeleton_bridge(c, rt, 177, 33, 5, 145);
+
+    // Fine machined graduation marks along upper & lower bridges
+    for (int gx = 46; gx < 174; gx += 12) {
+        fb_fill_rect(c, gx, 94, 1, 2, rt->mech_lo);
+    }
+    for (int gx = 44; gx < 216; gx += 12) {
+        fb_fill_rect(c, gx, 178, 1, 2, rt->mech_lo);
     }
 
-    // Diagonal tension struts behind slanted minute treads
-    for (int y = 99; y < 178; y++) {
-        int x_s1 = 70 + ((y - 99) * 18) / 79;
-        int x_s2 = 170 - ((y - 99) * 18) / 79;
+    // Twin diagonal tension struts behind slanted minute treads
+    for (int y = 97; y < 176; y++) {
+        int x_s1 = 68 + ((y - 97) * 18) / 79;
+        int x_s2 = 172 - ((y - 97) * 18) / 79;
         if (rev) {
             x_s1 = SCREEN_W - 4 - x_s1;
             x_s2 = SCREEN_W - 4 - x_s2;
@@ -1173,46 +1362,89 @@ static void draw_mechanical_chassis(const FbCanvas *c,
         fb_fill_rect(c, x_s2, y, 4, 1, rt->mech);
     }
 
-    // Top crown arc gear cluster (showcases extra round-screen top space)
-    draw_gear(c, rt, 130, 22, 15, 11, 14, gear_rot + 500, true);
-    draw_gear(c, rt, 100, 27, 11, 8, 10, -gear_rot + 1400, false);
-    draw_gear(c, rt, 160, 27, 11, 8, 10, -gear_rot + 800, false);
+    // 3. Meshing gear train (drawn beneath arched bridges & linkages)
+    // Top crown gear train + outer transfer pinions
+    draw_gear(c, rt, 130, 21, 15, 11, 14, gear_rot + 500, true);
+    draw_gear(c, rt, 101, 25, 11, 8, 10, -gear_rot + 1400, false);
+    draw_gear(c, rt, 159, 25, 11, 8, 10, -gear_rot + 800, false);
+    draw_gear(c, rt, 74, 31, 9, 6, 8, gear_rot + 900, false);
+    draw_gear(c, rt, 186, 31, 9, 6, 8, gear_rot + 300, false);
 
-    // Bottom balance-wheel arc gear cluster (showcases extra round-screen bottom space)
-    draw_gear(c, rt, 130, 238, 15, 11, 14, -gear_rot + 300, true);
-    draw_gear(c, rt, 100, 233, 11, 8, 10, gear_rot + 1100, false);
-    draw_gear(c, rt, 160, 233, 11, 8, 10, gear_rot + 700, false);
+    // Bottom date-cam gear train + outer transfer pinions
+    draw_gear(c, rt, 130, 239, 15, 11, 14, -gear_rot + 300, true);
+    draw_gear(c, rt, 101, 235, 11, 8, 10, gear_rot + 1100, false);
+    draw_gear(c, rt, 159, 235, 11, 8, 10, gear_rot + 700, false);
+    draw_gear(c, rt, 74, 229, 9, 6, 8, -gear_rot + 400, false);
+    draw_gear(c, rt, 186, 229, 9, 6, 8, -gear_rot + 1000, false);
 
-    // Mid-equator & seam meshing gear train
-    draw_gear(c, rt, 30, 96, 15, 11, 12, gear_rot, true);
-    draw_gear(c, rt, 84, 95, 12, 9, 10, -gear_rot + 1800, false);
-    draw_gear(c, rt, 138, 95, 11, 8, 10, gear_rot + 600, false);
-    draw_gear(c, rt, 181, 93, 15, 11, 14, gear_rot + 900, true);
-    draw_gear(c, rt, rev ? 24 : 236, 122, 14, 10, 12, -gear_rot + 1100, true);
-    draw_gear(c, rt, rev ? 236 : 24, 154, 12, 9, 10, gear_rot + 2400, false);
+    // Flank, seam & equator meshing train
+    draw_gear(c, rt, 27, 94, 13, 9, 12, gear_rot, true);
+    draw_gear(c, rt, 233, 94, 13, 9, 12, -gear_rot + 600, true);
+    draw_gear(c, rt, 80, 94, 12, 9, 10, -gear_rot + 1800, false);
+    draw_gear(c, rt, 136, 94, 11, 8, 10, gear_rot + 600, false);
+    draw_gear(c, rt, 180, 92, 14, 10, 12, gear_rot + 900, true);
 
-    draw_gear(c, rt, 80, 138, 15, 11, 12, -gear_rot, false);
-    draw_gear(c, rt, 130, 138, 17, 13, 14, gear_rot + 1200, true);
-    draw_gear(c, rt, 178, 138, 15, 11, 12, -gear_rot + 600, false);
+    draw_gear(c, rt, 78, 136, 15, 11, 12, -gear_rot, false);
+    draw_gear(c, rt, 130, 136, 17, 13, 14, gear_rot + 1200, true);
+    draw_gear(c, rt, 182, 136, 15, 11, 12, -gear_rot + 600, false);
 
-    draw_gear(c, rt, 30, 180, 14, 10, 12, gear_rot + 400, true);
-    draw_gear(c, rt, 94, 181, 10, 7, 10, -gear_rot + 900, false);
-    draw_gear(c, rt, 160, 181, 10, 7, 10, gear_rot + 300, false);
-    draw_gear(c, rt, 228, 180, 14, 10, 12, -gear_rot, true);
+    draw_gear(c, rt, 27, 178, 13, 9, 12, gear_rot + 400, true);
+    draw_gear(c, rt, 88, 178, 10, 7, 10, -gear_rot + 900, false);
+    draw_gear(c, rt, 166, 178, 10, 7, 10, gear_rot + 300, false);
+    draw_gear(c, rt, 233, 178, 13, 9, 12, -gear_rot, true);
 
-    // Exposed horizontal drive axles with bearing brackets
-    draw_drive_axle(c, rt, 24, 182, HOUR_SHAFT_Y);
-    draw_drive_axle(c, rt, 28, 232, DATE_SHAFT_Y);
-    draw_bearing_bracket(c, rt, 24, HOUR_SHAFT_Y, true);
-    draw_bearing_bracket(c, rt, 182, HOUR_SHAFT_Y, false);
-    draw_bearing_bracket(c, rt, 28, DATE_SHAFT_Y, true);
-    draw_bearing_bracket(c, rt, 231, DATE_SHAFT_Y, false);
+    // 4. Arched skeletonized top & bottom bridges physically securing the crown/cam trains
+    draw_arc_bridge(c, rt, 104, 112, 62, 198, 14, 39, 22);
+    draw_skeleton_bridge(c, rt, 124, 24, 4, 15);
+    draw_skeleton_bridge(c, rt, 132, 24, 4, 15);
+    draw_jewel_pivot(c, rt, 101, 25, 4);
+    draw_jewel_pivot(c, rt, 130, 21, 5);
+    draw_jewel_pivot(c, rt, 159, 25, 4);
+    draw_screw(c, rt, 66, 32);
+    draw_screw(c, rt, 194, 32);
 
-    // Anchor screws
-    draw_screw(c, rt, 180, 96);
-    draw_screw(c, rt, 180, 180);
-    draw_screw(c, rt, 130, 41);
-    draw_screw(c, rt, 130, 221);
+    draw_arc_bridge(c, rt, 104, 112, 62, 198, 221, 246, 22);
+    draw_skeleton_bridge(c, rt, 124, 216, 4, 20);
+    draw_skeleton_bridge(c, rt, 132, 216, 4, 20);
+    draw_jewel_pivot(c, rt, 101, 235, 4);
+    draw_jewel_pivot(c, rt, 130, 239, 5);
+    draw_jewel_pivot(c, rt, 159, 235, 4);
+    draw_screw(c, rt, 66, 228);
+    draw_screw(c, rt, 194, 228);
+
+    // 5. Horizontal case-anchored drive axles with pillow-block brackets
+    draw_drive_axle(c, rt, 19, 183, HOUR_SHAFT_Y);
+    draw_drive_axle(c, rt, 211, 241, HOUR_SHAFT_Y);
+    draw_drive_axle(c, rt, 21, 239, DATE_SHAFT_Y);
+    draw_bearing_bracket(c, rt, 19, HOUR_SHAFT_Y, true);
+    draw_bearing_bracket(c, rt, 183, HOUR_SHAFT_Y, false);
+    draw_bearing_bracket(c, rt, 240, HOUR_SHAFT_Y, false);
+    draw_bearing_bracket(c, rt, 21, DATE_SHAFT_Y, true);
+    draw_bearing_bracket(c, rt, 238, DATE_SHAFT_Y, false);
+
+    // 6. Articulated connecting rods (subtle +-2px eccentric crank driven by gear_rot)
+    int crank_dx = (cos_lookup(gear_rot) * 2) / TRIG_MAX_RATIO;
+    int crank_dy = (sin_lookup(gear_rot) * 2) / TRIG_MAX_RATIO;
+    draw_linkage_rod(c, rt, 74 + crank_dx, 31 + crank_dy, 26, HOUR_SHAFT_Y, 2, true, true);
+    draw_linkage_rod(c, rt, 186 - crank_dx, 31 + crank_dy, 234, HOUR_SHAFT_Y, 2, true, true);
+    draw_linkage_rod(c, rt, 26, HOUR_SHAFT_Y, 17, 115, 2, false, false);
+    draw_linkage_rod(c, rt, 17, 157, 27, DATE_SHAFT_Y, 2, false, false);
+    draw_linkage_rod(c, rt, 234, HOUR_SHAFT_Y, 243, 115, 2, false, false);
+    draw_linkage_rod(c, rt, 243, 157, 233, DATE_SHAFT_Y, 2, false, false);
+    draw_linkage_rod(c, rt, 74 - crank_dx, 229 - crank_dy, 27, DATE_SHAFT_Y, 2, true, true);
+    draw_linkage_rod(c, rt, 186 + crank_dx, 229 - crank_dy, 233, DATE_SHAFT_Y, 2, true, true);
+
+    // 7. Diagonal case-mounting clamps, rail mounting blocks & junction screws
+    draw_case_clamp(c, rt, 54, 34);
+    draw_case_clamp(c, rt, 206, 34);
+    draw_case_clamp(c, rt, 54, 226);
+    draw_case_clamp(c, rt, 206, 226);
+    draw_case_clamp(c, rt, 15, 115);
+    draw_case_clamp(c, rt, 15, 157);
+    draw_case_clamp(c, rt, 245, 115);
+    draw_case_clamp(c, rt, 245, 157);
+    draw_screw(c, rt, 180, 94);
+    draw_screw(c, rt, 180, 178);
 
 #else
     // Original Emery 200x228 skeletonized chassis

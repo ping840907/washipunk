@@ -38,10 +38,10 @@ ATLAS_SETS = {
     ],
     "gabbro": [
         ("HOUR", "hour_atlas_gabbro.bin", HOUR_GLYPHS, 40, 44, FONT_B, 38, 0.0, 2, (42, 110, 180)),
-        ("WEEK", "week_atlas_gabbro.bin", WEEK_GLYPHS, 20, 20, FONT_H, 19, 0.0, 2, (36, 98, 168)),
-        # MIN shares min_atlas.bin (30x32) with emery
-        ("MIN",  None,                    MIN_GLYPHS,  30, 32, FONT_B, 30, 0.0, 2, (40, 108, 178)),
-        ("DATE", "date_atlas_gabbro.bin", DATE_GLYPHS, 20, 24, FONT_H, 20, 0.0, 2, (34, 92, 160)),
+        # Share emery's larger 22x22 WEEK and 22x26 DATE atlases
+        ("WEEK", None,                    WEEK_GLYPHS, 22, 22, FONT_H, 21, 0.0, 2, (36, 98, 168)),
+        ("MIN",  "min_atlas_gabbro.bin",  MIN_GLYPHS,  34, 36, FONT_B, 34, 0.0, 2, (40, 108, 178)),
+        ("DATE", None,                    DATE_GLYPHS, 22, 26, FONT_H, 22, 0.0, 2, (34, 92, 160)),
     ],
     "bw": [
         ("HOUR", "hour_atlas_bw.bin", HOUR_GLYPHS, 30, 34, FONT_B, 30, 0.0, 1, (96,)),
