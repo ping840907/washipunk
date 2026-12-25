@@ -19,7 +19,7 @@ static SpeakerSample s_flip_sample;
 
 static SpeakerNote s_tread_notes[3];
 static SpeakerNote s_gear_notes[3];
-static SpeakerNote s_flip_notes[3];
+static SpeakerNote s_flip_notes[4];
 
 static SpeakerTrack s_tracks[3];
 
@@ -167,9 +167,9 @@ void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms,
         };
         uint32_t n = build_loop_envelope(
             s_tread_notes, tread_ms,
-            scale_vel(54, active_tracks),
-            scale_vel(72, active_tracks),
-            scale_vel(44, active_tracks),
+            scale_vel(28, active_tracks),
+            scale_vel(38, active_tracks),
+            scale_vel(22, active_tracks),
             59);
         s_tracks[num_tracks++] = (SpeakerTrack){
             .notes = s_tread_notes,
@@ -203,25 +203,44 @@ void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms,
     if (use_flip) {
         uint16_t clamped_flip = flip_ms > 10000 ? 10000 : flip_ms;
         uint32_t clicks = (flip_clicks < 1) ? 1U : ((flip_clicks > 3) ? 3U : (uint32_t)flip_clicks);
-        // Multi-step 4-sided prism rolls play 1 semitone lower for metallic weight;
-        // single 90-degree retract-flip-return plays at base pitch (60).
-        uint8_t flip_note = (clicks > 1U) ? 59 : 60;
-        uint8_t vel = scale_vel(108, active_tracks);
+        // Keep pitch strictly identical (base MIDI 60, impact at 200ms) for 1, 2, and 3 clicks.
+        uint8_t flip_note = 60;
+        uint8_t vel = scale_vel(82, active_tracks);
 
         s_flip_sample = (SpeakerSample){
             .data = s_flip_clip.data,
             .num_bytes = s_flip_clip.size,
-            .format = SpeakerPcmFormat_8kHz_8bit,
+            .format = SpeakerPcmFormat_16kHz_8bit,
             .base_midi_note = 60,
             .loop = false,
         };
-        uint16_t per_click = (uint16_t)(clamped_flip / clicks);
+
+        // Prepend a silent retract lead-in rest so each click's 200ms impact lands
+        // exactly when its 90-degree face locks in (450 / 790 / 1130 ms).
+        uint16_t lead_ms = (clicks > 1U) ? 250 : 240;
+        uint32_t note_idx = 0;
+        if (clamped_flip > lead_ms + clicks * 80U) {
+            s_flip_notes[note_idx++] = (SpeakerNote){
+                .midi_note = flip_note,
+                .waveform = SpeakerWaveformSine,
+                .duration_ms = lead_ms,
+                .velocity = 0,
+                .reserved = 0,
+            };
+        } else {
+            lead_ms = 0;
+        }
+
+        uint16_t rem_ms = (uint16_t)(clamped_flip - lead_ms);
+        uint16_t per_click = (clicks > 1U && rem_ms > (clicks - 1U) * 340U + 260U)
+            ? 340
+            : (uint16_t)(rem_ms / clicks);
         if (per_click < 80) per_click = 80;
         for (uint32_t c = 0; c < clicks; c++) {
-            uint16_t dur = (c == clicks - 1U)
-                ? (uint16_t)(clamped_flip - per_click * (clicks - 1U))
+            uint16_t dur = (c == clicks - 1U && rem_ms > per_click * (clicks - 1U))
+                ? (uint16_t)(rem_ms - per_click * (clicks - 1U))
                 : per_click;
-            s_flip_notes[c] = (SpeakerNote){
+            s_flip_notes[note_idx++] = (SpeakerNote){
                 .midi_note = flip_note,
                 .waveform = SpeakerWaveformSine,
                 .duration_ms = dur,
@@ -231,7 +250,7 @@ void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms,
         }
         s_tracks[num_tracks++] = (SpeakerTrack){
             .notes = s_flip_notes,
-            .num_notes = clicks,
+            .num_notes = note_idx,
             .sample = &s_flip_sample,
         };
     }

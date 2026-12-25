@@ -1551,12 +1551,12 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
     int depth_bias = (retract_p >= 600) ? 1 : 0;
     int sh_off = (2 * (1000 - retract_p) + 500) / 1000;
 
-    int eased = ease_in_out_quad(flip_p);
     const int32_t quarter = TRIG_MAX_ANGLE / 4;
-    int32_t total_angle = (eased * steps * quarter) / 1000;
-    int q_idx = total_angle / quarter;
+    int total_scaled = flip_p * steps;
+    int q_idx = total_scaled / 1000;
     if (q_idx >= steps) q_idx = steps - 1;
-    int32_t local_angle = total_angle - q_idx * quarter;
+    int q_p = total_scaled - q_idx * 1000;
+    int32_t local_angle = (ease_in_out_quad(q_p) * quarter) / 1000;
 
     uint8_t face_a = (uint8_t)((prev_face + q_idx) & 3);
     uint8_t face_b = (uint8_t)((face_a + 1) & 3);
@@ -1765,9 +1765,14 @@ static void draw_plaque_swivel_bearings(uint8_t *fb_data, int stride,
         eff_half_l = MIN_PLAQUE_HALF_L - (5 * retract_p + 500) / 1000;
         rotating = (flip_p > 0 && flip_p < 1000);
 
-        int eased = ease_in_out_quad(flip_p);
-        int32_t total_angle = (eased * steps * (TRIG_MAX_ANGLE / 4)) / 1000;
-        collar_phase = (eased * steps * 7 * flip_dir) / 1000;
+        const int32_t quarter = TRIG_MAX_ANGLE / 4;
+        int total_scaled = flip_p * steps;
+        int q_idx = total_scaled / 1000;
+        if (q_idx >= steps) q_idx = steps - 1;
+        int q_p = total_scaled - q_idx * 1000;
+        int q_eased = ease_in_out_quad(q_p);
+        int32_t total_angle = q_idx * quarter + (q_eased * quarter) / 1000;
+        collar_phase = ((q_idx * 1000 + q_eased) * 7 * flip_dir) / 1000;
         // Ruby index mark orbits smoothly across each 90-degree quarter-turn
         pin_d = (5 * sin_lookup(total_angle) * flip_dir) / TRIG_MAX_RATIO;
     }
