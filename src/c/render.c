@@ -783,6 +783,166 @@ static void compute_retract_flip_phase(int anim_p, int p_ret,
 
 // ==================== 3D Cube Flip Tile (Hour & Date) ====================
 
+static void fb_fill_chamfer_rect(uint8_t *fb_data, int stride,
+                                 int x, int y, int w, int h,
+                                 int ch_top, int ch_bot, uint8_t argb) {
+    if (w <= 0 || h <= 0) return;
+    for (int row = 0; row < h; row++) {
+        int inset = 0;
+        if (row < ch_top) {
+            inset = ch_top - row;
+        } else if (h - 1 - row < ch_bot) {
+            inset = ch_bot - (h - 1 - row);
+        }
+        int rw = w - 2 * inset;
+        if (rw > 0) {
+            fb_fill_rect(fb_data, stride, x + inset, y + row, rw, 1, argb);
+        }
+    }
+}
+
+static void draw_chamfer_washi_rect(uint8_t *fb_data, int stride,
+                                    const ResolvedTheme *rt,
+                                    int x, int y, int w, int h,
+                                    int ch_top, int ch_bot, int tier) {
+    if (w <= 0 || h <= 0) return;
+    uint8_t base = rt->paper[tier];
+    uint8_t speckle = rt->paper_speckle;
+    bool do_speckle = (tier == 0 && speckle != base);
+
+    for (int row = 0; row < h; row++) {
+        int py = y + row;
+        if ((unsigned)py >= SCREEN_H) continue;
+        int inset = 0;
+        if (row < ch_top) {
+            inset = ch_top - row;
+        } else if (h - 1 - row < ch_bot) {
+            inset = ch_bot - (h - 1 - row);
+        }
+        int x0 = x + inset;
+        int x1 = x + w - inset;
+        if (x0 < 0) x0 = 0;
+        if (x1 > SCREEN_W) x1 = SCREEN_W;
+        if (x0 >= x1) continue;
+
+        uint8_t *fb_row = fb_data + py * stride;
+        memset(fb_row + x0, base, (size_t)(x1 - x0));
+        if (do_speckle) {
+            int y_term = py * 139;
+            for (int px = x0; px < x1; px++) {
+                if (((px * 73 + y_term + (px ^ py) * 19) & 63) == 0) {
+                    fb_row[px] = speckle;
+                }
+            }
+        }
+    }
+}
+
+// Draws machined chamfered metallic carrier frame, corner retaining lugs, and
+// top/bottom slidable-faceplate extraction notches on Hour & Date blocks.
+static void draw_cartridge_frame(uint8_t *fb_data, int stride,
+                                 const ResolvedTheme *rt,
+                                 int x, int y, int w, int h,
+                                 int ch_top, int ch_bot,
+                                 bool is_large, bool draw_top, bool draw_bot) {
+    if (w < 8 || h < 4) return;
+
+    // 1. Vertical metallic slide-rail edges (between top & bottom chamfers)
+    int v_y0 = y + ch_top;
+    int v_y1 = y + h - ch_bot;
+    if (v_y1 > v_y0) {
+        fb_fill_rect(fb_data, stride, x, v_y0, 1, v_y1 - v_y0, rt->mech_hi);
+        fb_fill_rect(fb_data, stride, x + w - 1, v_y0, 1, v_y1 - v_y0, rt->mech_lo);
+        if (is_large) {
+            // Subtle inner slide-channel shadow inside the vertical carrier rails
+            fb_fill_rect(fb_data, stride, x + 1, v_y0, 1, v_y1 - v_y0, rt->paper_edge_hi);
+            fb_fill_rect(fb_data, stride, x + w - 2, v_y0, 1, v_y1 - v_y0, rt->paper_edge_lo);
+        }
+    }
+
+    // 2. Top edge, 45-degree chamfered corner clips, and slidable cartridge extraction notch
+    if (draw_top && h >= ch_top + 2) {
+        int top_span = w - 2 * ch_top;
+        if (top_span > 0) {
+            fb_fill_rect(fb_data, stride, x + ch_top, y, top_span, 1, rt->mech_hi);
+            // Recessed insert seam line showing the removable washi card edge
+            if (is_large && h >= 8 && top_span > 2) {
+                fb_fill_rect(fb_data, stride, x + ch_top + 1, y + 2, top_span - 2, 1, rt->paper_edge_hi);
+            }
+        }
+        // 45-degree chamfered metallic corner lugs (top-left lit, top-right mid)
+        for (int k = 0; k <= ch_top; k++) {
+            int lx = x + ch_top - k;
+            int rx = x + w - 1 - ch_top + k;
+            int py = y + k;
+            fb_put_pixel(fb_data, stride, lx, py, rt->mech_hi);
+            fb_put_pixel(fb_data, stride, rx, py, rt->mech);
+            if (is_large && k > 0 && k < ch_top) {
+                fb_put_pixel(fb_data, stride, lx + 1, py, rt->mech);
+                fb_put_pixel(fb_data, stride, rx - 1, py, rt->mech_lo);
+            }
+        }
+        // Centered top cartridge extraction thumb-notch (抽換卡榫缺口)
+        int nw = is_large ? 10 : 5;
+        if (top_span >= nw + 4) {
+            int nx = x + (w - nw) / 2;
+            fb_fill_rect(fb_data, stride, nx, y, nw, 1, GColorBlackARGB8);
+            fb_fill_rect(fb_data, stride, nx + 1, y + 1, nw - 2, 1, rt->mech_lo);
+            fb_put_pixel(fb_data, stride, nx, y + 1, rt->mech_hi);
+            fb_put_pixel(fb_data, stride, nx + nw - 1, y + 1, rt->mech_lo);
+            if (is_large && h >= 8) {
+                fb_fill_rect(fb_data, stride, nx + 1, y + 2, nw - 2, 1, rt->mech);
+            }
+        }
+        // Tiny side retaining clip teeth just below top chamfer (Hour blocks)
+        if (is_large && h >= ch_top + 10) {
+            fb_fill_rect(fb_data, stride, x + 1, y + ch_top + 2, 2, 2, rt->mech);
+            fb_fill_rect(fb_data, stride, x + w - 3, y + ch_top + 2, 2, 2, rt->mech_lo);
+        }
+    }
+
+    // 3. Bottom edge, 45-degree chamfered corner clips, and cartridge retention latch
+    if (draw_bot && h >= ch_bot + 2) {
+        int bot_span = w - 2 * ch_bot;
+        int by = y + h - 1;
+        if (bot_span > 0) {
+            fb_fill_rect(fb_data, stride, x + ch_bot, by, bot_span, 1, rt->mech_lo);
+            if (is_large && h >= 8 && bot_span > 2) {
+                fb_fill_rect(fb_data, stride, x + ch_bot + 1, by - 2, bot_span - 2, 1, rt->paper_edge_lo);
+            }
+        }
+        // 45-degree chamfered metallic corner lugs (bottom-left mid, bottom-right shaded)
+        for (int k = 0; k <= ch_bot; k++) {
+            int lx = x + ch_bot - k;
+            int rx = x + w - 1 - ch_bot + k;
+            int py = by - k;
+            fb_put_pixel(fb_data, stride, lx, py, rt->mech);
+            fb_put_pixel(fb_data, stride, rx, py, rt->mech_lo);
+            if (is_large && k > 0 && k < ch_bot) {
+                fb_put_pixel(fb_data, stride, lx + 1, py, rt->mech_lo);
+                fb_put_pixel(fb_data, stride, rx - 1, py, rt->mech_lo);
+            }
+        }
+        // Centered bottom retention detent latch
+        int nw = is_large ? 10 : 5;
+        if (bot_span >= nw + 4) {
+            int nx = x + (w - nw) / 2;
+            fb_fill_rect(fb_data, stride, nx, by, nw, 1, GColorBlackARGB8);
+            fb_fill_rect(fb_data, stride, nx + 1, by - 1, nw - 2, 1, rt->mech);
+            fb_put_pixel(fb_data, stride, nx, by - 1, rt->mech_hi);
+            fb_put_pixel(fb_data, stride, nx + nw - 1, by - 1, rt->mech_lo);
+            if (is_large && h >= 8) {
+                fb_fill_rect(fb_data, stride, nx + 1, by - 2, nw - 2, 1, rt->mech_lo);
+            }
+        }
+        // Tiny side retaining clip teeth just above bottom chamfer (Hour blocks)
+        if (is_large && h >= ch_bot + 10) {
+            fb_fill_rect(fb_data, stride, x + 1, by - ch_bot - 3, 2, 2, rt->mech);
+            fb_fill_rect(fb_data, stride, x + w - 3, by - ch_bot - 3, 2, 2, rt->mech_lo);
+        }
+    }
+}
+
 static void draw_cube_flip_tile(uint8_t *fb_data, int stride,
                                 const ResolvedTheme *rt,
                                 const GlyphAtlas *atlas,
@@ -791,17 +951,17 @@ static void draw_cube_flip_tile(uint8_t *fb_data, int stride,
                                 int tx, int ty, int tw, int th,
                                 int pad_x, int pad_y,
                                 int anim_p, int shaft_y) {
+    bool is_large = (tw >= 40);
+    int ch = is_large ? 4 : 2;
+
     if (anim_p >= 1000 || old_glyph == new_glyph) {
-        fb_fill_rect(fb_data, stride, tx + 2, ty + 2, tw, th, GColorBlackARGB8);
-        draw_washi_rect(fb_data, stride, rt, tx, ty, tw, th, 0);
-        fb_fill_rect(fb_data, stride, tx, ty, tw, 1, rt->paper_edge_hi);
-        fb_fill_rect(fb_data, stride, tx, ty, 1, th, rt->paper_edge_hi);
-        fb_fill_rect(fb_data, stride, tx, ty + th - 1, tw, 1, rt->paper_edge_lo);
-        fb_fill_rect(fb_data, stride, tx + tw - 1, ty, 1, th, rt->paper_edge_lo);
+        fb_fill_chamfer_rect(fb_data, stride, tx + 2, ty + 2, tw, th, ch, ch, GColorBlackARGB8);
+        draw_chamfer_washi_rect(fb_data, stride, rt, tx, ty, tw, th, ch, ch, 0);
+        draw_cartridge_frame(fb_data, stride, rt, tx, ty, tw, th, ch, ch, is_large, true, true);
 
         blit_glyph_2bit(fb_data, stride, atlas, new_glyph,
                         tx + pad_x, ty + pad_y, atlas->height,
-                        tx + 1, ty + 1, tx + tw - 1, ty + th - 1,
+                        tx + 2, ty + 2, tx + tw - 2, ty + th - 2,
                         &ink_tiers[0], false);
 
         fb_fill_rect(fb_data, stride, tx, shaft_y - 1, 2, 3, rt->mech);
@@ -815,7 +975,7 @@ static void draw_cube_flip_tile(uint8_t *fb_data, int stride,
 
     // 1. Retracted footprint (shrinks inward so 45-deg diagonal clears neighbors,
     //    leaving underlying brushed chassis, drive axle, and complete spinning gears intact)
-    int max_ix = (tw >= 40) ? 4 : 2;
+    int max_ix = is_large ? 4 : 2;
     int max_iy = (th >= 50) ? 5 : 3;
     int ix = (max_ix * retract_p + 500) / 1000;
     int iy = (max_iy * retract_p + 500) / 1000;
@@ -823,6 +983,7 @@ static void draw_cube_flip_tile(uint8_t *fb_data, int stride,
     int ry = ty + iy;
     int rw = tw - 2 * ix;
     int rh = th - 2 * iy;
+    int rch = is_large ? ((retract_p >= 500) ? 3 : 4) : 2;
 
     // 2. 90-degree cube rotation while retracted
     int eased = ease_out_cubic(flip_p);
@@ -844,16 +1005,15 @@ static void draw_cube_flip_tile(uint8_t *fb_data, int stride,
     int y_top = cy - total_h / 2;
     int y_seam = y_top + h_a;
 
-    // Crisp 1px dark rim around the retracted cube + fading drop shadow
+    // Chamfered 1px dark rim around the retracted cube + fading chamfered drop shadow
     int sh_off = (2 * (1000 - retract_p) + 500) / 1000;
     if (sh_off > 0) {
-        fb_fill_rect(fb_data, stride, rx + sh_off, y_top + sh_off, rw, total_h, GColorBlackARGB8);
+        fb_fill_chamfer_rect(fb_data, stride, rx + sh_off, y_top + sh_off, rw, total_h,
+                             rch, rch, GColorBlackARGB8);
     }
     if (retract_p > 0) {
-        fb_fill_rect(fb_data, stride, rx - 1, y_top - 1, rw + 2, 1, GColorBlackARGB8);
-        fb_fill_rect(fb_data, stride, rx - 1, y_top + total_h, rw + 2, 1, GColorBlackARGB8);
-        fb_fill_rect(fb_data, stride, rx - 1, y_top, 1, total_h, GColorBlackARGB8);
-        fb_fill_rect(fb_data, stride, rx + rw, y_top, 1, total_h, GColorBlackARGB8);
+        fb_fill_chamfer_rect(fb_data, stride, rx - 1, y_top - 1, rw + 2, total_h + 2,
+                             rch + 1, rch + 1, GColorBlackARGB8);
     }
 
     // Ambient occlusion: dim 1 tier while deep inside the recessed chassis pocket
@@ -871,41 +1031,41 @@ static void draw_cube_flip_tile(uint8_t *fb_data, int stride,
     bool flat = (h_a <= 1 || h_b <= 1);
 
     if (h_a > 1) {
-        draw_washi_rect(fb_data, stride, rt, rx, y_top, rw, h_a, tier_a);
-        fb_fill_rect(fb_data, stride, rx, y_top, rw, 1, rt->paper_edge_hi);
-        if (flat) {
-            fb_fill_rect(fb_data, stride, rx, y_top, 1, h_a, rt->paper_edge_hi);
-            fb_fill_rect(fb_data, stride, rx, y_top + h_a - 1, rw, 1, rt->paper_edge_lo);
-            fb_fill_rect(fb_data, stride, rx + rw - 1, y_top, 1, h_a, rt->paper_edge_lo);
-        }
+        int ch_a_top = (h_a > rch + 2) ? rch : 0;
+        int ch_a_bot = (flat && h_a > rch + 2) ? rch : 0;
+        draw_chamfer_washi_rect(fb_data, stride, rt, rx, y_top, rw, h_a, ch_a_top, ch_a_bot, tier_a);
+        draw_cartridge_frame(fb_data, stride, rt, rx, y_top, rw, h_a, ch_a_top, ch_a_bot,
+                             is_large, ch_a_top > 0, flat && ch_a_bot > 0);
 
         int gh_a = (base_gh * h_a) / rh;
         int gy_a = y_top + (base_py * h_a) / rh;
         blit_glyph_2bit_scaled(fb_data, stride, atlas, old_glyph,
                                gx, gy_a, gw_scaled, gh_a,
-                               rx + 1, y_top, rx + rw - 1, y_seam,
+                               rx + 2, y_top + 1, rx + rw - 2, y_seam,
                                &ink_tiers[tier_a], false);
     }
 
     if (h_b > 1) {
-        draw_washi_rect(fb_data, stride, rt, rx, y_seam, rw, h_b, tier_b);
-        fb_fill_rect(fb_data, stride, rx, y_seam + h_b - 1, rw, 1, rt->paper_edge_lo);
-        if (flat) {
-            fb_fill_rect(fb_data, stride, rx, y_seam, rw, 1, rt->paper_edge_hi);
-            fb_fill_rect(fb_data, stride, rx, y_seam, 1, h_b, rt->paper_edge_hi);
-            fb_fill_rect(fb_data, stride, rx + rw - 1, y_seam, 1, h_b, rt->paper_edge_lo);
-        }
+        int ch_b_top = (flat && h_b > rch + 2) ? rch : 0;
+        int ch_b_bot = (h_b > rch + 2) ? rch : 0;
+        draw_chamfer_washi_rect(fb_data, stride, rt, rx, y_seam, rw, h_b, ch_b_top, ch_b_bot, tier_b);
+        draw_cartridge_frame(fb_data, stride, rt, rx, y_seam, rw, h_b, ch_b_top, ch_b_bot,
+                             is_large, flat && ch_b_top > 0, ch_b_bot > 0);
 
         int gh_b = (base_gh * h_b) / rh;
         int gy_b = y_seam + (base_py * h_b) / rh;
         blit_glyph_2bit_scaled(fb_data, stride, atlas, new_glyph,
                                gx, gy_b, gw_scaled, gh_b,
-                               rx + 1, y_seam, rx + rw - 1, y_seam + h_b,
+                               rx + 2, y_seam, rx + rw - 2, y_seam + h_b - 1,
                                &ink_tiers[tier_b], false);
     }
 
     if (!flat) {
+        // Metallic 90-degree carrier corner ridge separating the two cartridge faces
         fb_fill_rect(fb_data, stride, rx, y_seam, rw, 1, GColorBlackARGB8);
+        if (y_seam > y_top + 1) {
+            fb_fill_rect(fb_data, stride, rx + 1, y_seam - 1, rw - 2, 1, rt->mech_lo);
+        }
     } else {
         fb_fill_rect(fb_data, stride, rx, shaft_y - 1, 2, 3, rt->mech);
         fb_fill_rect(fb_data, stride, rx + rw - 2, shaft_y - 1, 2, 3, rt->mech);
