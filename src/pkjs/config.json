@@ -227,7 +227,7 @@
         "type": "toggle",
         "messageKey": "KEY_SOUND_ENABLED",
         "label": "啟用機械音效",
-        "description": "開啟後播放履帶、齒輪與字牌翻動音效，並展開音量、個別音效與安靜時段設定（系統靜音或勿擾模式亦會自動靜音）。",
+        "description": "開啟後播放履帶、齒輪與字牌翻動音效，並展開音量、個別音效、Quiet Time 連動與安靜時段設定（手錶系統靜音時亦會自動靜音）。",
         "defaultValue": true
       },
       {
@@ -259,6 +259,13 @@
         "messageKey": "KEY_SFX_FLIP_ENABLED",
         "label": "字牌／字塊翻動聲",
         "description": "小時、日期字塊與分／整／半／刻銘牌翻轉時播放翻動與定位聲。",
+        "defaultValue": true
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_FOLLOW_QUIET_TIME",
+        "label": "跟隨手錶 Quiet Time（勿擾模式）",
+        "description": "開啟後，當手錶處於系統 Quiet Time 時自動靜音；可與下方安靜時段共存，兩者皆未觸發時才播放音效。",
         "defaultValue": true
       },
       {

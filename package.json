@@ -21,7 +21,10 @@
       "configurable"
     ],
     "targetPlatforms": [
-      "emery"
+      "diorite",
+      "flint",
+      "emery",
+      "gabbro"
     ],
     "watchapp": {
       "watchface": true
@@ -57,7 +60,8 @@
       "KEY_SFX_FLIP_ENABLED": 27,
       "KEY_COLOR_TREAD_DIM": 28,
       "KEY_JP_DAIJI": 29,
-      "KEY_WEEKDAY_STYLE": 30
+      "KEY_WEEKDAY_STYLE": 30,
+      "KEY_FOLLOW_QUIET_TIME": 31
     },
     "resources": {
       "media": [
@@ -70,37 +74,86 @@
         {
           "type": "raw",
           "name": "GLYPH_ATLAS_HOUR",
-          "file": "data/hour_atlas.bin"
+          "file": "data/hour_atlas.bin",
+          "targetPlatforms": ["emery"]
         },
         {
           "type": "raw",
           "name": "GLYPH_ATLAS_WEEK",
-          "file": "data/week_atlas.bin"
+          "file": "data/week_atlas.bin",
+          "targetPlatforms": ["emery"]
         },
         {
           "type": "raw",
           "name": "GLYPH_ATLAS_MIN",
-          "file": "data/min_atlas.bin"
+          "file": "data/min_atlas.bin",
+          "targetPlatforms": ["emery", "gabbro"]
         },
         {
           "type": "raw",
           "name": "GLYPH_ATLAS_DATE",
-          "file": "data/date_atlas.bin"
+          "file": "data/date_atlas.bin",
+          "targetPlatforms": ["emery"]
+        },
+        {
+          "type": "raw",
+          "name": "GLYPH_ATLAS_HOUR_GABBRO",
+          "file": "data/hour_atlas_gabbro.bin",
+          "targetPlatforms": ["gabbro"]
+        },
+        {
+          "type": "raw",
+          "name": "GLYPH_ATLAS_WEEK_GABBRO",
+          "file": "data/week_atlas_gabbro.bin",
+          "targetPlatforms": ["gabbro"]
+        },
+        {
+          "type": "raw",
+          "name": "GLYPH_ATLAS_DATE_GABBRO",
+          "file": "data/date_atlas_gabbro.bin",
+          "targetPlatforms": ["gabbro"]
+        },
+        {
+          "type": "raw",
+          "name": "GLYPH_ATLAS_HOUR_BW",
+          "file": "data/hour_atlas_bw.bin",
+          "targetPlatforms": ["diorite", "flint"]
+        },
+        {
+          "type": "raw",
+          "name": "GLYPH_ATLAS_WEEK_BW",
+          "file": "data/week_atlas_bw.bin",
+          "targetPlatforms": ["diorite", "flint"]
+        },
+        {
+          "type": "raw",
+          "name": "GLYPH_ATLAS_MIN_BW",
+          "file": "data/min_atlas_bw.bin",
+          "targetPlatforms": ["diorite", "flint"]
+        },
+        {
+          "type": "raw",
+          "name": "GLYPH_ATLAS_DATE_BW",
+          "file": "data/date_atlas_bw.bin",
+          "targetPlatforms": ["diorite", "flint"]
         },
         {
           "type": "raw",
           "name": "SFX_TREAD",
-          "file": "data/sfx_tread.bin"
+          "file": "data/sfx_tread.bin",
+          "targetPlatforms": ["emery", "flint"]
         },
         {
           "type": "raw",
           "name": "SFX_GEAR",
-          "file": "data/sfx_gear.bin"
+          "file": "data/sfx_gear.bin",
+          "targetPlatforms": ["emery", "flint"]
         },
         {
           "type": "raw",
           "name": "SFX_FLIP",
-          "file": "data/sfx_flip.bin"
+          "file": "data/sfx_flip.bin",
+          "targetPlatforms": ["emery", "flint"]
         }
       ]
     }

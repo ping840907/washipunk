@@ -57,7 +57,7 @@ module.exports = function(minified) {
         ],
         KEY_SOUND_ENABLED: [
           '啟用機械音效',
-          '開啟後播放履帶、齒輪與字牌翻動音效，並展開音量、個別音效與安靜時段設定（系統靜音或勿擾模式亦會自動靜音）。'
+          '開啟後播放履帶、齒輪與字牌翻動音效，並展開音量、個別音效、Quiet Time 連動與安靜時段設定（手錶系統靜音時亦會自動靜音）。'
         ],
         KEY_SOUND_VOLUME: [
           '音效音量',
@@ -74,6 +74,10 @@ module.exports = function(minified) {
         KEY_SFX_FLIP_ENABLED: [
           '字牌／字塊翻動聲',
           '小時、日期字塊與分／整／半／刻銘牌翻轉時播放翻動與定位聲。'
+        ],
+        KEY_FOLLOW_QUIET_TIME: [
+          '跟隨手錶 Quiet Time（勿擾模式）',
+          '開啟後，當手錶處於系統 Quiet Time 時自動靜音；可與下方安靜時段共存，兩者皆未觸發時才播放音效。'
         ],
         KEY_QUIET_HOURS_ENABLED: [
           '啟用安靜時段',
@@ -138,7 +142,7 @@ module.exports = function(minified) {
         ],
         KEY_SOUND_ENABLED: [
           'Enable Mechanical Sound',
-          'Plays tread, gear, and detent sounds and expands mixer & quiet hours (respects watch mute / DND).'
+          'Plays tread, gear, and detent sounds and expands mixer, Quiet Time link & quiet hours (respects system mute).'
         ],
         KEY_SOUND_VOLUME: [
           'Sound Volume',
@@ -155,6 +159,10 @@ module.exports = function(minified) {
         KEY_SFX_FLIP_ENABLED: [
           'Prism / Block Flip Sound',
           'Plays crisp metallic detent clicks when hour, date, or minute unit prisms flip.'
+        ],
+        KEY_FOLLOW_QUIET_TIME: [
+          'Follow Watch Quiet Time',
+          'Mutes mechanical sounds while the watch is in system Quiet Time. Coexists with Quiet Hours below; sounds play only when neither is active.'
         ],
         KEY_QUIET_HOURS_ENABLED: [
           'Enable Quiet Hours',
@@ -219,7 +227,7 @@ module.exports = function(minified) {
         ],
         KEY_SOUND_ENABLED: [
           '機械音を有効化',
-          'オンでベルト・歯車・回転音を再生し、音量・個別音・消音時間帯の設定を展開します（本体の消音／おやすみモードも反映）。'
+          'オンでベルト・歯車・回転音を再生し、音量・個別音・Quiet Time 連動・消音時間帯の設定を展開します（本体の消音設定も反映）。'
         ],
         KEY_SOUND_VOLUME: [
           '音量',
@@ -236,6 +244,10 @@ module.exports = function(minified) {
         KEY_SFX_FLIP_ENABLED: [
           'プレート／ブロック回転音',
           '時・日付ブロックおよび分／整／半／刻プレート回転時にクリック音を再生します。'
+        ],
+        KEY_FOLLOW_QUIET_TIME: [
+          '本体の Quiet Time に連動',
+          'オン時、本体が Quiet Time（おやすみモード）の間は自動消音します。下のおやすみ時間帯と併用でき、両方とも非該当のときのみ再生します。'
         ],
         KEY_QUIET_HOURS_ENABLED: [
           'おやすみ時間帯を有効化',
@@ -259,14 +271,33 @@ module.exports = function(minified) {
     }
   }
 
-  function applyLanguage(lang) {
+  var NO_SPEAKER_COPY = {
+    zh: {
+      heading_anim: '動畫',
+      anim_desc: '開啟後啟用翻轉與履帶動畫；關閉則靜態切換。'
+    },
+    en: {
+      heading_anim: 'Animation',
+      anim_desc: 'Enables block flip and tread rolling animations. Off switches statically.'
+    },
+    ja: {
+      heading_anim: 'アニメーション',
+      anim_desc: 'オンで回転・ベルトアニメーションを有効化します。オフ時は静止切替となります。'
+    }
+  };
+
+  function applyLanguage(lang, hasSpeaker) {
     var pack = I18N[lang] || I18N.zh;
+    var nsPack = NO_SPEAKER_COPY[lang] || NO_SPEAKER_COPY.zh;
     var idKey;
     for (idKey in pack.ids) {
       if (Object.prototype.hasOwnProperty.call(pack.ids, idKey)) {
         var idItem = clayConfig.getItemById(idKey);
         if (idItem) {
-          idItem.set(pack.ids[idKey]);
+          var idText = (!hasSpeaker && idKey === 'heading_anim')
+            ? nsPack.heading_anim
+            : pack.ids[idKey];
+          idItem.set(idText);
         }
       }
     }
@@ -278,7 +309,10 @@ module.exports = function(minified) {
         var entry = pack.keys[mKey];
         keyItem.$element.select('.label').set('innerHTML', entry[0]);
         if (entry.length > 1) {
-          keyItem.$element.select('.description').set('innerHTML', entry[1]);
+          var descText = (!hasSpeaker && mKey === 'KEY_ANIMATION_ENABLED')
+            ? nsPack.anim_desc
+            : entry[1];
+          keyItem.$element.select('.description').set('innerHTML', descText);
         }
         if (entry.length > 2 && entry[2] && keyItem.$manipulatorTarget) {
           var $opts = keyItem.$manipulatorTarget.select('option');
@@ -296,6 +330,10 @@ module.exports = function(minified) {
   }
 
   clayConfig.on(clayConfig.EVENTS.AFTER_BUILD, function() {
+    var userData = (clayConfig.meta && clayConfig.meta.userData) ? clayConfig.meta.userData : {};
+    var hasSpeaker = (userData.hasSpeaker !== false);
+    var isBW = !!userData.isBW;
+
     var langSelect = clayConfig.getItemByMessageKey('UI_LANG');
     var useArabic = clayConfig.getItemByMessageKey('KEY_USE_ARABIC');
     var hourUpper = clayConfig.getItemByMessageKey('KEY_HOUR_UPPERCASE');
@@ -307,6 +345,16 @@ module.exports = function(minified) {
     var soundEnabled = clayConfig.getItemByMessageKey('KEY_SOUND_ENABLED');
     var quietEnabled = clayConfig.getItemByMessageKey('KEY_QUIET_HOURS_ENABLED');
 
+    var colorKeys = [
+      'KEY_COLOR_CHASSIS_BG',
+      'KEY_COLOR_MECH',
+      'KEY_COLOR_PAPER',
+      'KEY_COLOR_HOUR_TEXT',
+      'KEY_COLOR_MINUTE_TEXT',
+      'KEY_COLOR_DATE_TEXT',
+      'KEY_COLOR_TREAD_DIM',
+      'KEY_COLOR_ACCENT'
+    ];
     var chineseOnlyKeys = [
       'KEY_HOUR_UPPERCASE',
       'KEY_MINUTE_UPPERCASE',
@@ -319,6 +367,7 @@ module.exports = function(minified) {
       'KEY_SFX_TREAD_ENABLED',
       'KEY_SFX_GEAR_ENABLED',
       'KEY_SFX_FLIP_ENABLED',
+      'KEY_FOLLOW_QUIET_TIME',
       'KEY_QUIET_HOURS_ENABLED'
     ];
     var quietHourKeys = [
@@ -341,6 +390,12 @@ module.exports = function(minified) {
     }
 
     function syncAnimAndSound() {
+      if (!hasSpeaker) {
+        setVisible(['KEY_SOUND_ENABLED'], false);
+        setVisible(soundDetailKeys, false);
+        setVisible(quietHourKeys, false);
+        return;
+      }
       var animOn = animEnabled ? !!animEnabled.get() : true;
       var soundOn = animOn && (soundEnabled ? !!soundEnabled.get() : true);
       var quietOn = soundOn && (quietEnabled ? !!quietEnabled.get() : false);
@@ -350,9 +405,15 @@ module.exports = function(minified) {
       setVisible(quietHourKeys, quietOn);
     }
 
-    var hasSaved = clayConfig.meta &&
-                   clayConfig.meta.userData &&
-                   clayConfig.meta.userData.hasSavedLang;
+    if (isBW) {
+      var colorHeading = clayConfig.getItemById('heading_colors');
+      if (colorHeading) {
+        colorHeading.hide();
+      }
+      setVisible(colorKeys, false);
+    }
+
+    var hasSaved = !!userData.hasSavedLang;
     if (!hasSaved && typeof navigator !== 'undefined' && navigator.language) {
       var detected = 'en';
       if (/^ja/i.test(navigator.language)) {
@@ -367,7 +428,7 @@ module.exports = function(minified) {
 
     if (langSelect) {
       langSelect.on('change', function() {
-        applyLanguage(langSelect.get());
+        applyLanguage(langSelect.get(), hasSpeaker);
       });
     }
 
@@ -399,7 +460,7 @@ module.exports = function(minified) {
       quietEnabled.on('change', syncAnimAndSound);
     }
 
-    applyLanguage(langSelect ? langSelect.get() : 'zh');
+    applyLanguage(langSelect ? langSelect.get() : 'zh', hasSpeaker);
     syncChineseOptions();
     syncAnimAndSound();
   });

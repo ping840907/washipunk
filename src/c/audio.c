@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef SPEAKER_MAX_TRACKS
+#if defined(PBL_SPEAKER) && defined(SPEAKER_MAX_TRACKS)
 typedef struct {
     uint8_t *data;
     uint32_t size;
@@ -49,13 +49,13 @@ static void unload_pcm_clip(PcmClip *clip) {
 #endif
 
 void audio_stop(void) {
-#ifdef SPEAKER_MAX_TRACKS
+#if defined(PBL_SPEAKER) && defined(SPEAKER_MAX_TRACKS)
     speaker_stop();
 #endif
 }
 
 void audio_sync_resources(bool tread_on, bool gear_on, bool flip_on) {
-#ifdef SPEAKER_MAX_TRACKS
+#if defined(PBL_SPEAKER) && defined(SPEAKER_MAX_TRACKS)
     if (!tread_on && !gear_on && !flip_on) {
         speaker_stop();
     }
@@ -76,14 +76,14 @@ void audio_sync_resources(bool tread_on, bool gear_on, bool flip_on) {
 
 void audio_deinit(void) {
     audio_stop();
-#ifdef SPEAKER_MAX_TRACKS
+#if defined(PBL_SPEAKER) && defined(SPEAKER_MAX_TRACKS)
     unload_pcm_clip(&s_tread_clip);
     unload_pcm_clip(&s_gear_clip);
     unload_pcm_clip(&s_flip_clip);
 #endif
 }
 
-#ifdef SPEAKER_MAX_TRACKS
+#if defined(PBL_SPEAKER) && defined(SPEAKER_MAX_TRACKS)
 static uint32_t build_loop_envelope(SpeakerNote notes[3], uint16_t dur_ms,
                                     uint8_t vel_start, uint8_t vel_mid, uint8_t vel_end,
                                     uint8_t end_midi_note) {
@@ -137,7 +137,7 @@ static uint8_t scale_vel(uint8_t base_vel, uint32_t active_tracks) {
 
 void audio_play_anim(uint16_t tread_ms, uint16_t gear_ms, uint16_t flip_ms,
                      uint8_t flip_clicks, uint8_t volume) {
-#ifdef SPEAKER_MAX_TRACKS
+#if defined(PBL_SPEAKER) && defined(SPEAKER_MAX_TRACKS)
     if (volume == 0 || speaker_is_muted()) {
         return;
     }

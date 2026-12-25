@@ -3,7 +3,9 @@
 #include "settings.h"
 #include "time_format.h"
 #include "render.h"
+#ifdef PBL_SPEAKER
 #include "audio.h"
+#endif
 #include "glyph_atlas.h"
 
 #define ANIM_STEP_MS 33
@@ -58,6 +60,7 @@ static void compute_target_state(struct tm *t, WatchDisplayState *dst) {
     format_date_glyphs(month, day, s_settings.month_uppercase, s_settings.day_uppercase,
                        dst->use_arabic, dst->jp_daiji, dst->date);
 
+#ifdef PBL_COLOR
     dst->theme.chassis_bg = s_settings.color_chassis_bg.argb;
     dst->theme.mech = s_settings.color_mech.argb;
     dst->theme.paper = s_settings.color_paper.argb;
@@ -66,6 +69,7 @@ static void compute_target_state(struct tm *t, WatchDisplayState *dst) {
     dst->theme.date_text = s_settings.color_date_text.argb;
     dst->theme.tread_dim_text = s_settings.color_tread_dim.argb;
     dst->theme.accent = s_settings.color_accent.argb;
+#endif
 }
 
 static void settle_previous_state(WatchDisplayState *st) {
@@ -153,6 +157,7 @@ static void stop_anim_timer(void) {
     }
 }
 
+#ifdef PBL_SPEAKER
 static bool is_in_quiet_hours(int hour, bool enabled, uint8_t start_hour, uint8_t end_hour) {
     if (!enabled) return false;
     if (start_hour == end_hour) return true;
@@ -161,6 +166,7 @@ static bool is_in_quiet_hours(int hour, bool enabled, uint8_t start_hour, uint8_
     }
     return (hour >= start_hour || hour < end_hour);
 }
+#endif
 
 static void refresh_time(struct tm *t, bool animate) {
     if (!t) return;
@@ -183,15 +189,19 @@ static void refresh_time(struct tm *t, bool animate) {
     bool date_changed = (memcmp(s_state.date, next_st.date, sizeof(s_state.date)) != 0);
 
     if (animate && s_settings.animation_enabled) {
+#ifdef PBL_SPEAKER
         uint16_t tread_ms = 0;
         uint16_t flip_ms = 0;
         uint8_t flip_clicks = 0;
+#endif
 
         if (hour_changed) {
             memcpy(next_st.prev_hour, s_state.hour, sizeof(s_state.hour));
             next_st.hour_anim_p = 0;
+#ifdef PBL_SPEAKER
             if (ANIM_DURATION_MS > flip_ms) flip_ms = ANIM_DURATION_MS;
             if (flip_clicks < 1) flip_clicks = 1;
+#endif
         }
         int wsteps = render_week_belt_steps(s_state.week[1], next_st.week[1],
                                             next_st.weekday_style, next_st.jp_daiji);
@@ -201,7 +211,9 @@ static void refresh_time(struct tm *t, bool animate) {
             s_week_anim_dur = wdur;
             memcpy(next_st.prev_week, s_state.week, sizeof(s_state.week));
             next_st.week_anim_p = 0;
+#ifdef PBL_SPEAKER
             if ((uint16_t)wdur > tread_ms) tread_ms = (uint16_t)wdur;
+#endif
         } else {
             memcpy(next_st.prev_week, next_st.week, sizeof(next_st.week));
             next_st.week_anim_p = 1000;
@@ -209,8 +221,10 @@ static void refresh_time(struct tm *t, bool animate) {
         if (date_changed) {
             memcpy(next_st.prev_date, s_state.date, sizeof(s_state.date));
             next_st.date_anim_p = 0;
+#ifdef PBL_SPEAKER
             if (ANIM_DURATION_MS > flip_ms) flip_ms = ANIM_DURATION_MS;
             if (flip_clicks < 1) flip_clicks = 1;
+#endif
         }
 
         for (int i = 0; i < 3; i++) {
@@ -224,7 +238,9 @@ static void refresh_time(struct tm *t, bool animate) {
                 s_min_anim_dur[i] = dur;
                 next_st.prev_min_slots[i] = s_state.min_slots[i];
                 next_st.min_anim_p[i] = 0;
+#ifdef PBL_SPEAKER
                 if ((uint16_t)dur > tread_ms) tread_ms = (uint16_t)dur;
+#endif
             } else {
                 next_st.prev_min_slots[i] = next_st.min_slots[i];
                 next_st.min_anim_p[i] = 1000;
@@ -237,8 +253,10 @@ static void refresh_time(struct tm *t, bool animate) {
             next_st.prev_plaque_face = s_state.plaque_face;
             next_st.prev_min_slots[3] = s_state.min_slots[3];
             next_st.min_anim_p[3] = 0;
+#ifdef PBL_SPEAKER
             if ((uint16_t)pdur > flip_ms) flip_ms = (uint16_t)pdur;
             if ((uint8_t)psteps > flip_clicks) flip_clicks = (uint8_t)psteps;
+#endif
         } else {
             next_st.prev_plaque_face = next_st.plaque_face;
             next_st.prev_min_slots[3] = next_st.min_slots[3];
@@ -249,9 +267,11 @@ static void refresh_time(struct tm *t, bool animate) {
         if (any_anim_active(&s_state)) {
             stop_anim_timer();
             s_anim_timer = app_timer_register(ANIM_STEP_MS, anim_timer_cb, NULL);
-            bool quiet = is_in_quiet_hours(t->tm_hour, s_settings.quiet_hours_enabled,
-                                           s_settings.quiet_start_hour, s_settings.quiet_end_hour);
-            if (s_settings.sound_enabled && !quiet && s_settings.sound_volume > 0) {
+#ifdef PBL_SPEAKER
+            bool in_quiet_hours = is_in_quiet_hours(t->tm_hour, s_settings.quiet_hours_enabled,
+                                                    s_settings.quiet_start_hour, s_settings.quiet_end_hour);
+            bool in_system_quiet = s_settings.follow_quiet_time && quiet_time_is_active();
+            if (s_settings.sound_enabled && !in_quiet_hours && !in_system_quiet && s_settings.sound_volume > 0) {
                 uint16_t raw_gear_ms = (tread_ms > flip_ms) ? tread_ms : flip_ms;
                 uint16_t play_tread_ms = s_settings.sfx_tread_enabled ? tread_ms : 0;
                 uint16_t play_gear_ms  = s_settings.sfx_gear_enabled  ? raw_gear_ms : 0;
@@ -262,13 +282,16 @@ static void refresh_time(struct tm *t, bool animate) {
                                     s_settings.sound_volume);
                 }
             }
+#endif
         }
     } else {
         s_state = next_st;
         settle_previous_state(&s_state);
         settle_all_anims(&s_state);
         stop_anim_timer();
+#ifdef PBL_SPEAKER
         audio_stop();
+#endif
     }
 
     if (s_canvas_layer) {
@@ -280,6 +303,7 @@ static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
     refresh_time(tick_time, true);
 }
 
+#ifdef PBL_SPEAKER
 static void sync_audio_with_settings(void) {
     bool active = s_settings.animation_enabled &&
                   s_settings.sound_enabled &&
@@ -288,9 +312,12 @@ static void sync_audio_with_settings(void) {
                          active && s_settings.sfx_gear_enabled,
                          active && s_settings.sfx_flip_enabled);
 }
+#endif
 
 static void on_settings_changed(void) {
+#ifdef PBL_SPEAKER
     sync_audio_with_settings();
+#endif
     time_t now = time(NULL);
     struct tm *t = localtime(&now);
     refresh_time(t, false);
@@ -315,7 +342,9 @@ static void window_load(Window *window) {
 
 static void window_unload(Window *window) {
     stop_anim_timer();
+#ifdef PBL_SPEAKER
     audio_stop();
+#endif
     if (s_canvas_layer) {
         layer_destroy(s_canvas_layer);
         s_canvas_layer = NULL;
@@ -328,7 +357,9 @@ static void init(void) {
         APP_LOG(APP_LOG_LEVEL_ERROR, "Render init failed");
     }
     settings_init(&s_settings, on_settings_changed);
+#ifdef PBL_SPEAKER
     sync_audio_with_settings();
+#endif
 
     s_window = window_create();
     window_set_background_color(s_window, GColorBlack);
@@ -345,7 +376,9 @@ static void deinit(void) {
     tick_timer_service_unsubscribe();
     stop_anim_timer();
     settings_deinit();
+#ifdef PBL_SPEAKER
     audio_deinit();
+#endif
     render_deinit();
     if (s_window) {
         window_destroy(s_window);

@@ -5,10 +5,80 @@
 
 #define GLYPH_NONE 0xFF
 
+#if defined(PBL_BW)
+
+#define GLYPH_BPP 1
+
+#define HOUR_GLYPH_W 30
+#define HOUR_GLYPH_H 34
+#define HOUR_GLYPH_STRIDE 4
+#define HOUR_GLYPH_BYTES 136
+
+#define WEEK_GLYPH_W 16
+#define WEEK_GLYPH_H 16
+#define WEEK_GLYPH_STRIDE 2
+#define WEEK_GLYPH_BYTES 32
+
+#define MIN_GLYPH_W 22
+#define MIN_GLYPH_H 24
+#define MIN_GLYPH_STRIDE 3
+#define MIN_GLYPH_BYTES 72
+
+#define DATE_GLYPH_W 16
+#define DATE_GLYPH_H 20
+#define DATE_GLYPH_STRIDE 2
+#define DATE_GLYPH_BYTES 40
+
+#elif defined(PBL_PLATFORM_GABBRO)
+
+#define GLYPH_BPP 2
+
+#define HOUR_GLYPH_W 40
+#define HOUR_GLYPH_H 44
+#define HOUR_GLYPH_STRIDE 10
+#define HOUR_GLYPH_BYTES 440
+
+#define WEEK_GLYPH_W 20
+#define WEEK_GLYPH_H 20
+#define WEEK_GLYPH_STRIDE 5
+#define WEEK_GLYPH_BYTES 100
+
+#define MIN_GLYPH_W 30
+#define MIN_GLYPH_H 32
+#define MIN_GLYPH_STRIDE 8
+#define MIN_GLYPH_BYTES 256
+
+#define DATE_GLYPH_W 20
+#define DATE_GLYPH_H 24
+#define DATE_GLYPH_STRIDE 5
+#define DATE_GLYPH_BYTES 120
+
+#else
+
+#define GLYPH_BPP 2
+
 #define HOUR_GLYPH_W 44
 #define HOUR_GLYPH_H 48
 #define HOUR_GLYPH_STRIDE 11
 #define HOUR_GLYPH_BYTES 528
+
+#define WEEK_GLYPH_W 22
+#define WEEK_GLYPH_H 22
+#define WEEK_GLYPH_STRIDE 6
+#define WEEK_GLYPH_BYTES 132
+
+#define MIN_GLYPH_W 30
+#define MIN_GLYPH_H 32
+#define MIN_GLYPH_STRIDE 8
+#define MIN_GLYPH_BYTES 256
+
+#define DATE_GLYPH_W 22
+#define DATE_GLYPH_H 26
+#define DATE_GLYPH_STRIDE 6
+#define DATE_GLYPH_BYTES 156
+
+#endif
+
 #define HOUR_GLYPH_COUNT 38
 
 typedef enum {
@@ -52,10 +122,6 @@ typedef enum {
     HOUR_J7 = 37,
 } HourGlyphId;
 
-#define WEEK_GLYPH_W 22
-#define WEEK_GLYPH_H 22
-#define WEEK_GLYPH_STRIDE 6
-#define WEEK_GLYPH_BYTES 132
 #define WEEK_GLYPH_COUNT 23
 
 typedef enum {
@@ -84,10 +150,6 @@ typedef enum {
     WEEK_J3 = 22,
 } WeekGlyphId;
 
-#define MIN_GLYPH_W 30
-#define MIN_GLYPH_H 32
-#define MIN_GLYPH_STRIDE 8
-#define MIN_GLYPH_BYTES 256
 #define MIN_GLYPH_COUNT 42
 
 typedef enum {
@@ -135,10 +197,6 @@ typedef enum {
     MIN_J7 = 41,
 } MinGlyphId;
 
-#define DATE_GLYPH_W 22
-#define DATE_GLYPH_H 26
-#define DATE_GLYPH_STRIDE 6
-#define DATE_GLYPH_BYTES 156
 #define DATE_GLYPH_COUNT 40
 
 typedef enum {

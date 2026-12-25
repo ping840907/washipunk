@@ -12,14 +12,17 @@ typedef struct {
     bool month_uppercase;
     bool day_uppercase;
     bool animation_enabled;
+#ifdef PBL_SPEAKER
     bool sound_enabled;
     uint8_t sound_volume;
     bool sfx_tread_enabled;
     bool sfx_gear_enabled;
     bool sfx_flip_enabled;
+    bool follow_quiet_time;
     bool quiet_hours_enabled;
     uint8_t quiet_start_hour;
     uint8_t quiet_end_hour;
+#endif
     bool min_slope_reverse;
     bool use_arabic;
     bool min_zheng_ban;
@@ -27,6 +30,7 @@ typedef struct {
     bool jp_daiji;
     uint8_t weekday_style;
 
+#ifdef PBL_COLOR
     GColor color_chassis_bg;
     GColor color_mech;
     GColor color_paper;
@@ -35,6 +39,7 @@ typedef struct {
     GColor color_date_text;
     GColor color_tread_dim;
     GColor color_accent;
+#endif
 } WatchSettings;
 
 typedef void (*SettingsChangedCallback)(void);

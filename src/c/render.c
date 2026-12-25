@@ -4,13 +4,230 @@
 #include <stdlib.h>
 #include <string.h>
 
+// ==================== Platform Geometry & Resource Specs ====================
+
+#define MIN_SIN_FP 213
+#define MIN_COS_FP 1002
+
+#if defined(PBL_BW)
+// ---- 144x168 Monochrome Rectangular (diorite / flint) ----
+#define SCREEN_W 144
+#define SCREEN_H 168
+
+#define RES_ID_ATLAS_HOUR RESOURCE_ID_GLYPH_ATLAS_HOUR_BW
+#define RES_ID_ATLAS_WEEK RESOURCE_ID_GLYPH_ATLAS_WEEK_BW
+#define RES_ID_ATLAS_MIN  RESOURCE_ID_GLYPH_ATLAS_MIN_BW
+#define RES_ID_ATLAS_DATE RESOURCE_ID_GLYPH_ATLAS_DATE_BW
+
+#define HOUR_X0 4
+#define HOUR_PITCH 35
+#define HOUR_Y 5
+#define HOUR_W 33
+#define HOUR_H 45
+#define HOUR_PAD_X 1
+#define HOUR_PAD_Y 5
+#define HOUR_SHAFT_Y 27
+#define HOUR_CH 3
+#define HOUR_RETRACT_X 3
+#define HOUR_RETRACT_Y 4
+#define HOUR_NOTCH_W 7
+
+#define WEEK_X0 115
+#define WEEK_X1 139
+#define WEEK_Y0 6
+#define WEEK_Y1 50
+#define WEEK_ROLLER_TOP_Y 4
+#define WEEK_ROLLER_BOT_Y 50
+#define WEEK_ROLLER_H 2
+#define WEEK_SHADOW_PX 4
+#define WEEK_GLYPH_X 119
+#define WEEK_SEP_X 123
+#define WEEK_SEP_W 8
+#define WEEK_ZH_WIN_Y0 8
+#define WEEK_ZH_WIN_Y1 48
+#define WEEK_ZH_PITCH 40
+#define WEEK_ZH_CY0 18
+#define WEEK_ZH_CY1 36
+#define WEEK_JP_WIN_Y0 16
+#define WEEK_JP_WIN_Y1 40
+#define WEEK_JP_PITCH 24
+#define WEEK_JP_CY 28
+
+#define MIN_BELT_CY 93
+#define MIN_HALF_L 31
+#define MIN_ROLLER_THICK 2
+#define MIN_PLAQUE_HALF_L 29
+#define MIN_PLAQUE_HALF_W 15
+#define MIN_SCAN_HALF_Y 40
+#define MIN_AP_Y0 78
+#define MIN_AP_Y1 108
+#define MIN_HALF_W 13
+#define MIN_EDGE_W 14
+#define MIN_S_PITCH 32
+#define MIN_SPROCKET_D0 11
+#define MIN_SPROCKET_D1 12
+#define MIN_GLYPH_CLIP_D 11
+#define MIN_ROLLER_SCAN_Y 6
+#define MIN_ROLLER_SCAN_X 18
+#define MIN_BELT_SCAN_X 18
+#define MIN_PLAQUE_SCAN_X 20
+#define MIN_BELT_RETRACT_L 4
+#define MIN_BELT_RETRACT_W 2
+#define MIN_SCREW_SMALL 1
+#define MIN_RAIL_X0 3
+#define MIN_RAIL_X1 141
+#define MIN_PTR_X_L 1
+#define MIN_PTR_X_R 140
+static const int MIN_BELT_CX[4] = { 23, 55, 87, 120 };
+
+#define DATE_X0 3
+#define DATE_PITCH 20
+#define DATE_Y 136
+#define DATE_W 18
+#define DATE_H 28
+#define DATE_PAD_X 1
+#define DATE_PAD_Y 4
+#define DATE_SHAFT_Y 150
+#define DATE_CH 2
+#define DATE_RETRACT_X 1
+#define DATE_RETRACT_Y 2
+#define DATE_NOTCH_W 4
+
+#define GEAR_LUT_MAX_R 13
+
+#elif defined(PBL_PLATFORM_GABBRO)
+// ---- 260x260 Color Round (gabbro) ----
+#define SCREEN_W 260
+#define SCREEN_H 260
+#define ROUND_CX 130
+#define ROUND_CY 130
+#define ROUND_INNER_R 125
+
+#define RES_ID_ATLAS_HOUR RESOURCE_ID_GLYPH_ATLAS_HOUR_GABBRO
+#define RES_ID_ATLAS_WEEK RESOURCE_ID_GLYPH_ATLAS_WEEK_GABBRO
+#define RES_ID_ATLAS_MIN  RESOURCE_ID_GLYPH_ATLAS_MIN
+#define RES_ID_ATLAS_DATE RESOURCE_ID_GLYPH_ATLAS_DATE_GABBRO
+
+#define HOUR_X0 44
+#define HOUR_PITCH 45
+#define HOUR_Y 38
+#define HOUR_W 42
+#define HOUR_H 55
+#define HOUR_PAD_X 1
+#define HOUR_PAD_Y 5
+#define HOUR_SHAFT_Y 66
+#define HOUR_CH 4
+#define HOUR_RETRACT_X 4
+#define HOUR_RETRACT_Y 5
+#define HOUR_NOTCH_W 9
+
+#define WEEK_X0 185
+#define WEEK_X1 213
+#define WEEK_Y0 40
+#define WEEK_Y1 94
+#define WEEK_ROLLER_TOP_Y 37
+#define WEEK_ROLLER_BOT_Y 94
+#define WEEK_ROLLER_H 3
+#define WEEK_SHADOW_PX 6
+#define WEEK_GLYPH_X 189
+#define WEEK_SEP_X 195
+#define WEEK_SEP_W 8
+#define WEEK_ZH_WIN_Y0 43
+#define WEEK_ZH_WIN_Y1 91
+#define WEEK_ZH_PITCH 48
+#define WEEK_ZH_CY0 55
+#define WEEK_ZH_CY1 79
+#define WEEK_JP_WIN_Y0 51
+#define WEEK_JP_WIN_Y1 83
+#define WEEK_JP_PITCH 32
+#define WEEK_JP_CY 67
+
+#define MIN_BELT_CY 138
+#define MIN_HALF_L 38
+#define MIN_ROLLER_THICK 3
+#define MIN_PLAQUE_HALF_L 35
+#define MIN_PLAQUE_HALF_W 21
+#define MIN_SCAN_HALF_Y 50
+#define MIN_AP_Y0 118
+#define MIN_AP_Y1 158
+#define MIN_HALF_W 19
+#define MIN_EDGE_W 20
+#define MIN_S_PITCH 40
+#define MIN_SPROCKET_D0 17
+#define MIN_SPROCKET_D1 18
+#define MIN_GLYPH_CLIP_D 16
+#define MIN_ROLLER_SCAN_Y 8
+#define MIN_ROLLER_SCAN_X 25
+#define MIN_BELT_SCAN_X 25
+#define MIN_PLAQUE_SCAN_X 27
+#define MIN_BELT_RETRACT_L 5
+#define MIN_BELT_RETRACT_W 3
+#define MIN_SCREW_SMALL 0
+#define MIN_RAIL_X0 16
+#define MIN_RAIL_X1 244
+#define MIN_PTR_X_L 12
+#define MIN_PTR_X_R 242
+static const int MIN_BELT_CX[4] = { 56, 105, 154, 203 };
+
+#define DATE_X0 44
+#define DATE_PITCH 25
+#define DATE_Y 184
+#define DATE_W 23
+#define DATE_H 36
+#define DATE_PAD_X 1
+#define DATE_PAD_Y 6
+#define DATE_SHAFT_Y 202
+#define DATE_CH 2
+#define DATE_RETRACT_X 2
+#define DATE_RETRACT_Y 3
+#define DATE_NOTCH_W 5
+
+#define GEAR_LUT_MAX_R 17
+
+#else
+// ---- 200x228 Color Rectangular (emery - original exact layout) ----
 #define SCREEN_W 200
 #define SCREEN_H 228
 
-// 4 individual slanted minute belts tilted +12 deg clockwise from vertical (\)
-// sin(12°) ≈ 0.2079 (213/1024), cos(12°) ≈ 0.9781 (1002/1024)
-#define MIN_SIN_FP 213
-#define MIN_COS_FP 1002
+#define RES_ID_ATLAS_HOUR RESOURCE_ID_GLYPH_ATLAS_HOUR
+#define RES_ID_ATLAS_WEEK RESOURCE_ID_GLYPH_ATLAS_WEEK
+#define RES_ID_ATLAS_MIN  RESOURCE_ID_GLYPH_ATLAS_MIN
+#define RES_ID_ATLAS_DATE RESOURCE_ID_GLYPH_ATLAS_DATE
+
+#define HOUR_X0 6
+#define HOUR_PITCH 49
+#define HOUR_Y 8
+#define HOUR_W 46
+#define HOUR_H 62
+#define HOUR_PAD_X 1
+#define HOUR_PAD_Y 7
+#define HOUR_SHAFT_Y 39
+#define HOUR_CH 4
+#define HOUR_RETRACT_X 4
+#define HOUR_RETRACT_Y 5
+#define HOUR_NOTCH_W 10
+
+#define WEEK_X0 161
+#define WEEK_X1 193
+#define WEEK_Y0 9
+#define WEEK_Y1 69
+#define WEEK_ROLLER_TOP_Y 6
+#define WEEK_ROLLER_BOT_Y 69
+#define WEEK_ROLLER_H 3
+#define WEEK_SHADOW_PX 6
+#define WEEK_GLYPH_X 166
+#define WEEK_SEP_X 173
+#define WEEK_SEP_W 8
+#define WEEK_ZH_WIN_Y0 15
+#define WEEK_ZH_WIN_Y1 63
+#define WEEK_ZH_PITCH 48
+#define WEEK_ZH_CY0 27
+#define WEEK_ZH_CY1 51
+#define WEEK_JP_WIN_Y0 23
+#define WEEK_JP_WIN_Y1 55
+#define WEEK_JP_PITCH 32
+#define WEEK_JP_CY 39
+
 #define MIN_BELT_CY 126
 #define MIN_HALF_L 42
 #define MIN_ROLLER_THICK 3
@@ -22,6 +239,52 @@
 #define MIN_HALF_W 19
 #define MIN_EDGE_W 20
 #define MIN_S_PITCH 40
+#define MIN_SPROCKET_D0 17
+#define MIN_SPROCKET_D1 18
+#define MIN_GLYPH_CLIP_D 16
+#define MIN_ROLLER_SCAN_Y 8
+#define MIN_ROLLER_SCAN_X 25
+#define MIN_BELT_SCAN_X 25
+#define MIN_PLAQUE_SCAN_X 27
+#define MIN_BELT_RETRACT_L 5
+#define MIN_BELT_RETRACT_W 3
+#define MIN_SCREW_SMALL 0
+#define MIN_RAIL_X0 4
+#define MIN_RAIL_X1 196
+#define MIN_PTR_X_L 2
+#define MIN_PTR_X_R 194
+static const int MIN_BELT_CX[4] = { 31, 77, 123, 169 };
+
+#define DATE_X0 6
+#define DATE_PITCH 27
+#define DATE_Y 182
+#define DATE_W 25
+#define DATE_H 36
+#define DATE_PAD_X 1
+#define DATE_PAD_Y 5
+#define DATE_SHAFT_Y 200
+#define DATE_CH 2
+#define DATE_RETRACT_X 2
+#define DATE_RETRACT_Y 3
+#define DATE_NOTCH_W 5
+
+#define GEAR_LUT_MAX_R 17
+#endif
+
+// ==================== Monochrome Ordered-Dither Tokens ====================
+
+#ifdef PBL_BW
+#define TONE_BLACK 0
+#define TONE_DARK  1
+#define TONE_MID   2
+#define TONE_LIGHT 3
+#define TONE_WHITE 4
+#else
+#define TONE_BLACK GColorBlackARGB8
+#define TONE_WHITE GColorWhiteARGB8
+#endif
+
+// ==================== Atlas & Theme Types ====================
 
 typedef struct {
     uint8_t *data;
@@ -33,7 +296,7 @@ typedef struct {
 } GlyphAtlas;
 
 typedef struct {
-    uint8_t aa[4];    // 0=unused, 1..3 = 2-bit ink levels blended on paper
+    uint8_t aa[4];    // 0=unused, 1..3 = ink levels (on BW, aa[3] = glyph ink)
     uint8_t dim;      // muted non-current belt ink
 } InkRamp;
 
@@ -56,22 +319,33 @@ typedef struct {
     InkRamp min_ink;
     InkRamp plaque_ink[3]; // per flip angle tier
     InkRamp date_ink[3]; // per tilt tier
-    InkRamp tread_dim_ink; // custom color for exposed non-current tread glyphs
-    InkRamp tread_dim_shadow_ink[2]; // darkened dim ink on tread end-of-belt curvature shadows
+    InkRamp tread_dim_ink; // non-current tread glyphs
+    InkRamp tread_dim_shadow_ink[2]; // darkened dim ink on tread end-of-belt shadows
 } ResolvedTheme;
+
+typedef struct {
+#if defined(PBL_ROUND)
+    uint8_t *rows[SCREEN_H];
+    uint16_t min_x[SCREEN_H];
+    uint16_t max_x[SCREEN_H];
+#else
+    uint8_t *data;
+    int stride;
+#endif
+} FbCanvas;
 
 static GlyphAtlas s_hour_atlas;
 static GlyphAtlas s_week_atlas;
 static GlyphAtlas s_min_atlas;
 static GlyphAtlas s_date_atlas;
 
-// Cached theme resolution (recomputed only when WatchTheme changes)
+#ifdef PBL_COLOR
 static WatchTheme s_cached_theme_key;
-static ResolvedTheme s_cached_rt;
 static bool s_theme_cache_valid = false;
+#endif
+static ResolvedTheme s_cached_rt;
 
-// Precomputed 35x35 atan2_lookup(dy, dx) table for gear radii up to 17px (~2.4 KB BSS, 0 heap)
-#define GEAR_LUT_MAX_R 17
+// Precomputed atan2_lookup(dy, dx) table for gear radii up to GEAR_LUT_MAX_R
 #define GEAR_LUT_DIM (2 * GEAR_LUT_MAX_R + 1)
 static uint16_t s_gear_atan2_lut[GEAR_LUT_DIM][GEAR_LUT_DIM];
 
@@ -109,15 +383,70 @@ static bool load_atlas(uint32_t res_id, GlyphAtlas *atlas,
 
 bool render_init(void) {
     init_gear_atan2_lut();
+#ifdef PBL_COLOR
     s_theme_cache_valid = false;
+#else
+    ResolvedTheme *rt = &s_cached_rt;
+    rt->chassis_bg = TONE_BLACK;
+    rt->mech_lo    = TONE_DARK;
+    rt->mech       = TONE_MID;
+    rt->mech_hi    = TONE_LIGHT;
+
+    rt->paper[0]      = TONE_WHITE;
+    rt->paper[1]      = TONE_LIGHT;
+    rt->paper[2]      = TONE_MID;
+    rt->paper_speckle = TONE_WHITE; // Keep 1-bit paper pristine for readability
+    rt->paper_edge_hi = TONE_MID;
+    rt->paper_edge_lo = TONE_DARK;
+
+    // Clean white inner plate framed by dithered bevel + dark groove
+    // Keep mid/steep tiers light enough that black Mincho strokes stay crisp mid-flip
+    rt->plaque_hi   = TONE_WHITE;
+    rt->plaque_base = TONE_WHITE;
+    rt->plaque_mid  = TONE_LIGHT;
+    rt->plaque_lo   = TONE_MID;
+
+    rt->accent     = TONE_WHITE;
+    rt->accent_dim = TONE_BLACK;
+
+    for (int t = 0; t < 3; t++) {
+        rt->hour_ink[t].aa[0] = rt->paper[t];
+        rt->hour_ink[t].aa[1] = TONE_DARK;
+        rt->hour_ink[t].aa[2] = TONE_BLACK;
+        rt->hour_ink[t].aa[3] = TONE_BLACK;
+        rt->hour_ink[t].dim   = TONE_MID;
+
+        rt->date_ink[t] = rt->hour_ink[t];
+        rt->plaque_ink[t] = rt->hour_ink[t];
+    }
+    rt->min_ink = rt->hour_ink[0];
+
+    rt->tread_dim_ink.aa[0] = TONE_WHITE;
+    rt->tread_dim_ink.aa[1] = TONE_MID;
+    rt->tread_dim_ink.aa[2] = TONE_MID;
+    rt->tread_dim_ink.aa[3] = TONE_MID;
+    rt->tread_dim_ink.dim   = TONE_MID;
+
+    rt->tread_dim_shadow_ink[0].aa[0] = TONE_LIGHT;
+    rt->tread_dim_shadow_ink[0].aa[1] = TONE_DARK;
+    rt->tread_dim_shadow_ink[0].aa[2] = TONE_DARK;
+    rt->tread_dim_shadow_ink[0].aa[3] = TONE_DARK;
+    rt->tread_dim_shadow_ink[0].dim   = TONE_DARK;
+
+    rt->tread_dim_shadow_ink[1].aa[0] = TONE_MID;
+    rt->tread_dim_shadow_ink[1].aa[1] = TONE_BLACK;
+    rt->tread_dim_shadow_ink[1].aa[2] = TONE_BLACK;
+    rt->tread_dim_shadow_ink[1].aa[3] = TONE_BLACK;
+    rt->tread_dim_shadow_ink[1].dim   = TONE_BLACK;
+#endif
     bool ok = true;
-    ok &= load_atlas(RESOURCE_ID_GLYPH_ATLAS_HOUR, &s_hour_atlas,
+    ok &= load_atlas(RES_ID_ATLAS_HOUR, &s_hour_atlas,
                      HOUR_GLYPH_W, HOUR_GLYPH_H, HOUR_GLYPH_STRIDE, HOUR_GLYPH_BYTES, HOUR_GLYPH_COUNT);
-    ok &= load_atlas(RESOURCE_ID_GLYPH_ATLAS_WEEK, &s_week_atlas,
+    ok &= load_atlas(RES_ID_ATLAS_WEEK, &s_week_atlas,
                      WEEK_GLYPH_W, WEEK_GLYPH_H, WEEK_GLYPH_STRIDE, WEEK_GLYPH_BYTES, WEEK_GLYPH_COUNT);
-    ok &= load_atlas(RESOURCE_ID_GLYPH_ATLAS_MIN, &s_min_atlas,
+    ok &= load_atlas(RES_ID_ATLAS_MIN, &s_min_atlas,
                      MIN_GLYPH_W, MIN_GLYPH_H, MIN_GLYPH_STRIDE, MIN_GLYPH_BYTES, MIN_GLYPH_COUNT);
-    ok &= load_atlas(RESOURCE_ID_GLYPH_ATLAS_DATE, &s_date_atlas,
+    ok &= load_atlas(RES_ID_ATLAS_DATE, &s_date_atlas,
                      DATE_GLYPH_W, DATE_GLYPH_H, DATE_GLYPH_STRIDE, DATE_GLYPH_BYTES, DATE_GLYPH_COUNT);
     return ok;
 }
@@ -131,11 +460,14 @@ void render_deinit(void) {
     memset(&s_week_atlas, 0, sizeof(s_week_atlas));
     memset(&s_min_atlas, 0, sizeof(s_min_atlas));
     memset(&s_date_atlas, 0, sizeof(s_date_atlas));
+#ifdef PBL_COLOR
     s_theme_cache_valid = false;
+#endif
 }
 
 // ==================== 64-Color Theme Interpolation ====================
 
+#ifdef PBL_COLOR
 static uint8_t color_lerp(uint8_t c0, uint8_t c1, int w, int max_w) {
     int r0 = (c0 >> 4) & 3, g0 = (c0 >> 2) & 3, b0 = c0 & 3;
     int r1 = (c1 >> 4) & 3, g1 = (c1 >> 2) & 3, b1 = c1 & 3;
@@ -172,7 +504,6 @@ static void resolve_theme(const WatchTheme *src, ResolvedTheme *rt) {
     rt->paper_edge_hi = color_lerp(src->paper, src->mech, 1, 3);
     rt->paper_edge_lo = color_lerp(src->paper, GColorBlackARGB8, 2, 3);
 
-    // Metallic plaque derived from paper color, one tier darker for brushed-metal depth
     if (luma >= 3) {
         rt->plaque_hi = rt->paper[0];
         rt->plaque_base = rt->paper[1];
@@ -203,14 +534,20 @@ static void resolve_theme(const WatchTheme *src, ResolvedTheme *rt) {
                    color_lerp(src->tread_dim_text, GColorBlackARGB8, 2, 3));
 }
 
-static const ResolvedTheme *get_resolved_theme(const WatchTheme *src) {
-    if (!s_theme_cache_valid || memcmp(&s_cached_theme_key, src, sizeof(WatchTheme)) != 0) {
-        resolve_theme(src, &s_cached_rt);
-        s_cached_theme_key = *src;
+static const ResolvedTheme *get_resolved_theme(const WatchDisplayState *state) {
+    if (!s_theme_cache_valid || memcmp(&s_cached_theme_key, &state->theme, sizeof(WatchTheme)) != 0) {
+        resolve_theme(&state->theme, &s_cached_rt);
+        s_cached_theme_key = state->theme;
         s_theme_cache_valid = true;
     }
     return &s_cached_rt;
 }
+#else
+static const ResolvedTheme *get_resolved_theme(const WatchDisplayState *state) {
+    (void)state;
+    return &s_cached_rt;
+}
+#endif
 
 // ==================== Easing Helpers ====================
 
@@ -233,157 +570,370 @@ static int ease_in_out_quad(int t) {
     }
 }
 
-// Fixed-pixel mechanical detent overshoot for unidirectional rolling:
-// uses ease-in-out so intermediate characters visibly scroll through the
-// reading window without jumping past on the first frame, eases from
-// +steps*pitch down to -3px, then settles cleanly back to 0px.
 static int calc_unidir_offset(int steps, int pitch, int anim_p) {
     if (anim_p >= 1000 || steps <= 0) return 0;
     int total = steps * pitch;
+    int overshoot = (pitch >= 40) ? 3 : 2;
     if (anim_p < 820) {
         int u = (anim_p * 1000) / 820;
-        return total - ((total + 3) * ease_in_out_quad(u)) / 1000;
+        return total - ((total + overshoot) * ease_in_out_quad(u)) / 1000;
     } else {
         int u = ((anim_p - 820) * 1000) / 180;
-        return -3 + (3 * ease_out_cubic(u)) / 1000;
+        return -overshoot + (overshoot * ease_out_cubic(u)) / 1000;
     }
 }
 
-// ==================== Framebuffer Primitives ====================
+// ==================== Hardware-Adaptive Framebuffer Primitives ====================
 
-static inline void fb_put_pixel(uint8_t *fb_data, int stride, int x, int y, uint8_t argb) {
+#ifdef PBL_BW
+static inline bool bw_tone_bit(uint8_t tone, int px, int py) {
+    switch (tone) {
+        case TONE_BLACK: return false;
+        case TONE_DARK:  return ((px & 1) == 0 && (py & 1) == 0);
+        case TONE_MID:   return (((px ^ py) & 1) == 0);
+        case TONE_LIGHT: return ((px & 1) == 0 || (py & 1) == 0);
+        default:         return true;
+    }
+}
+
+static inline void fb_put_pixel_row(uint8_t *row, int x, int y, uint8_t tone) {
+    uint8_t *b = &row[x >> 3];
+    uint8_t mask = (uint8_t)(1U << (x & 7));
+    if (bw_tone_bit(tone, x, y)) {
+        *b |= mask;
+    } else {
+        *b &= (uint8_t)~mask;
+    }
+}
+
+static inline void fb_put_pixel(const FbCanvas *c, int x, int y, uint8_t tone) {
     if ((unsigned)x >= SCREEN_W || (unsigned)y >= SCREEN_H) return;
-    fb_data[y * stride + x] = argb;
+    fb_put_pixel_row(c->data + y * c->stride, x, y, tone);
 }
 
-static void fb_fill_rect(uint8_t *fb_data, int stride, int x, int y, int w, int h, uint8_t argb) {
-    int x0 = x < 0 ? 0 : x;
-    int y0 = y < 0 ? 0 : y;
-    int x1 = (x + w) > SCREEN_W ? SCREEN_W : (x + w);
-    int y1 = (y + h) > SCREEN_H ? SCREEN_H : (y + h);
-    if (x0 >= x1 || y0 >= y1) return;
-    if (x0 == 0 && x1 == SCREEN_W && stride == SCREEN_W) {
-        memset(&fb_data[y0 * stride], argb, (size_t)((y1 - y0) * stride));
+static inline void fb_fill_span(const FbCanvas *c, int y, int x0, int x1, uint8_t tone) {
+    if ((unsigned)y >= SCREEN_H) return;
+    if (x0 < 0) x0 = 0;
+    if (x1 > SCREEN_W) x1 = SCREEN_W;
+    if (x0 >= x1) return;
+    uint8_t *row = c->data + y * c->stride;
+    if (tone == TONE_BLACK || tone == TONE_WHITE) {
+        uint8_t fill = (tone == TONE_WHITE) ? 0xFF : 0x00;
+        int b0 = x0 >> 3;
+        int b1 = (x1 - 1) >> 3;
+        if (b0 == b1) {
+            uint8_t m = (uint8_t)((0xFFU << (x0 & 7)) & (0xFFU >> (7 - ((x1 - 1) & 7))));
+            if (fill) row[b0] |= m; else row[b0] &= (uint8_t)~m;
+            return;
+        }
+        uint8_t m0 = (uint8_t)(0xFFU << (x0 & 7));
+        if (fill) row[b0] |= m0; else row[b0] &= (uint8_t)~m0;
+        if (b1 > b0 + 1) {
+            memset(row + b0 + 1, fill, (size_t)(b1 - b0 - 1));
+        }
+        uint8_t m1 = (uint8_t)(0xFFU >> (7 - ((x1 - 1) & 7)));
+        if (fill) row[b1] |= m1; else row[b1] &= (uint8_t)~m1;
         return;
     }
-    size_t len = (size_t)(x1 - x0);
-    for (int py = y0; py < y1; py++) {
-        memset(&fb_data[py * stride + x0], argb, len);
+    for (int px = x0; px < x1; px++) {
+        fb_put_pixel_row(row, px, y, tone);
     }
 }
 
-static void draw_washi_rect(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
+static inline bool fb_clip_row_x(const FbCanvas *c, int y, int *x0, int *x1, uint8_t **out_row) {
+    if ((unsigned)y >= SCREEN_H) return false;
+    if (*x0 < 0) *x0 = 0;
+    if (*x1 > SCREEN_W) *x1 = SCREEN_W;
+    if (*x0 >= *x1) return false;
+    *out_row = c->data + y * c->stride;
+    return true;
+}
+
+#elif defined(PBL_ROUND)
+static inline void fb_put_pixel_row(uint8_t *row, int x, int y, uint8_t argb) {
+    (void)y;
+    row[x] = argb;
+}
+
+static inline void fb_put_pixel(const FbCanvas *c, int x, int y, uint8_t argb) {
+    if ((unsigned)y >= SCREEN_H) return;
+    if (x < (int)c->min_x[y] || x > (int)c->max_x[y]) return;
+    c->rows[y][x] = argb;
+}
+
+static inline void fb_fill_span(const FbCanvas *c, int y, int x0, int x1, uint8_t argb) {
+    if ((unsigned)y >= SCREEN_H) return;
+    int rx0 = (int)c->min_x[y];
+    int rx1 = (int)c->max_x[y] + 1;
+    if (x0 < rx0) x0 = rx0;
+    if (x1 > rx1) x1 = rx1;
+    if (x0 >= x1) return;
+    memset(c->rows[y] + x0, argb, (size_t)(x1 - x0));
+}
+
+static inline bool fb_clip_row_x(const FbCanvas *c, int y, int *x0, int *x1, uint8_t **out_row) {
+    if ((unsigned)y >= SCREEN_H) return false;
+    int rx0 = (int)c->min_x[y];
+    int rx1 = (int)c->max_x[y] + 1;
+    if (*x0 < rx0) *x0 = rx0;
+    if (*x1 > rx1) *x1 = rx1;
+    if (*x0 >= *x1) return false;
+    *out_row = c->rows[y];
+    return true;
+}
+
+#else
+static inline void fb_put_pixel_row(uint8_t *row, int x, int y, uint8_t argb) {
+    (void)y;
+    row[x] = argb;
+}
+
+static inline void fb_put_pixel(const FbCanvas *c, int x, int y, uint8_t argb) {
+    if ((unsigned)x >= SCREEN_W || (unsigned)y >= SCREEN_H) return;
+    c->data[y * c->stride + x] = argb;
+}
+
+static inline void fb_fill_span(const FbCanvas *c, int y, int x0, int x1, uint8_t argb) {
+    if ((unsigned)y >= SCREEN_H) return;
+    if (x0 < 0) x0 = 0;
+    if (x1 > SCREEN_W) x1 = SCREEN_W;
+    if (x0 >= x1) return;
+    memset(c->data + y * c->stride + x0, argb, (size_t)(x1 - x0));
+}
+
+static inline bool fb_clip_row_x(const FbCanvas *c, int y, int *x0, int *x1, uint8_t **out_row) {
+    if ((unsigned)y >= SCREEN_H) return false;
+    if (*x0 < 0) *x0 = 0;
+    if (*x1 > SCREEN_W) *x1 = SCREEN_W;
+    if (*x0 >= *x1) return false;
+    *out_row = c->data + y * c->stride;
+    return true;
+}
+#endif
+
+static void fb_fill_rect(const FbCanvas *c, int x, int y, int w, int h, uint8_t tone) {
+    int y0 = y < 0 ? 0 : y;
+    int y1 = (y + h) > SCREEN_H ? SCREEN_H : (y + h);
+    int x0 = x < 0 ? 0 : x;
+    int x1 = (x + w) > SCREEN_W ? SCREEN_W : (x + w);
+    if (x0 >= x1 || y0 >= y1) return;
+#if defined(PBL_COLOR) && !defined(PBL_ROUND)
+    if (x0 == 0 && x1 == SCREEN_W && c->stride == SCREEN_W) {
+        memset(&c->data[y0 * c->stride], tone, (size_t)((y1 - y0) * c->stride));
+        return;
+    }
+#endif
+    for (int py = y0; py < y1; py++) {
+        fb_fill_span(c, py, x0, x1, tone);
+    }
+}
+
+static void draw_washi_rect(const FbCanvas *c, const ResolvedTheme *rt,
                             int x, int y, int w, int h, int tier) {
-    int x0 = x < 0 ? 0 : x;
     int y0 = y < 0 ? 0 : y;
-    int x1 = (x + w) > SCREEN_W ? SCREEN_W : (x + w);
     int y1 = (y + h) > SCREEN_H ? SCREEN_H : (y + h);
+    int x0 = x < 0 ? 0 : x;
+    int x1 = (x + w) > SCREEN_W ? SCREEN_W : (x + w);
     if (x0 >= x1 || y0 >= y1) return;
 
-    // Fast block memset for base paper tone; overlay sparse 1/64 fibers only for tier 0
     uint8_t base = rt->paper[tier];
-    size_t row_len = (size_t)(x1 - x0);
     for (int py = y0; py < y1; py++) {
-        memset(&fb_data[py * stride + x0], base, row_len);
+        fb_fill_span(c, py, x0, x1, base);
     }
-    if (tier != 0 || rt->paper_speckle == base) {
-        return;
-    }
+#ifdef PBL_COLOR
+    if (tier != 0 || rt->paper_speckle == base) return;
     uint8_t speckle = rt->paper_speckle;
     for (int py = y0; py < y1; py++) {
-        uint8_t *row = &fb_data[py * stride];
+        int rx0 = x0, rx1 = x1;
+        uint8_t *row;
+        if (!fb_clip_row_x(c, py, &rx0, &rx1, &row)) continue;
         int y_term = py * 139;
-        for (int px = x0; px < x1; px++) {
+        for (int px = rx0; px < rx1; px++) {
             if (((px * 73 + y_term + (px ^ py) * 19) & 63) == 0) {
                 row[px] = speckle;
             }
         }
     }
+#endif
 }
 
 // ==================== Mechanical Movement Primitives ====================
 
-static void draw_brushed_chassis_bg(uint8_t *fb_data, int stride,
-                                    const ResolvedTheme *rt, bool reverse) {
-    fb_fill_rect(fb_data, stride, 0, 0, SCREEN_W, SCREEN_H, rt->chassis_bg);
+static void draw_brushed_chassis_bg(const FbCanvas *c, const ResolvedTheme *rt, bool reverse) {
+    fb_fill_rect(c, 0, 0, SCREEN_W, SCREEN_H, rt->chassis_bg);
 
-    // Subtle dark machined diagonal brushing (Côtes de Genève feel):
-    // Step directly by 8 pixels instead of testing every pixel (93% fewer iterations).
+#ifdef PBL_BW
+    // Sparse crisp diagonal white brushing ticks on black background (1/16 pitch)
+    for (int py = 2; py < SCREEN_H - 2; py += 2) {
+        int rem = reverse ? (py & 15) : ((-py) & 15);
+        int px_start = 2 + ((rem - 2) & 15);
+        uint8_t *row = c->data + py * c->stride;
+        for (int px = px_start; px < SCREEN_W - 2; px += 16) {
+            fb_put_pixel_row(row, px, py, TONE_WHITE);
+        }
+    }
+#else
     uint8_t stripe = rt->mech;
     if (stripe == rt->chassis_bg) return;
 
     for (int py = 2; py < SCREEN_H - 2; py++) {
-        uint8_t *row = fb_data + py * stride;
-        // band == 0 requires (px - py) % 8 == 0 (reverse) or (px + py) % 8 == 0 (!reverse),
-        // which automatically implies (px ^ py) & 1 == 0 since 8 is even.
+        int x0 = 2, x1 = SCREEN_W - 2;
+        uint8_t *row;
+        if (!fb_clip_row_x(c, py, &x0, &x1, &row)) continue;
         int rem = reverse ? (py & 7) : ((-py) & 7);
         int px_start = 2 + ((rem - 2) & 7);
-        for (int px = px_start; px < SCREEN_W - 2; px += 8) {
+        if (px_start < x0) {
+            px_start += ((x0 - px_start + 7) & ~7);
+        }
+        for (int px = px_start; px < x1; px += 8) {
             row[px] = stripe;
         }
     }
+#endif
 }
 
-static void draw_bearing_bracket(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
+static void draw_bearing_bracket(const FbCanvas *c, const ResolvedTheme *rt,
                                  int x, int cy, bool open_right) {
-    // Compact U-shaped axle saddle anchoring horizontal drive shafts
-    int bx = open_right ? x : (x - 4);
-    fb_fill_rect(fb_data, stride, bx, cy - 5, 5, 11, rt->mech);
-    fb_fill_rect(fb_data, stride, bx, cy - 5, 5, 1, rt->mech_hi);
-    fb_fill_rect(fb_data, stride, bx, cy + 5, 5, 1, rt->mech_lo);
+#ifdef PBL_BW
+    int bx = open_right ? x : (x - 3);
+    fb_fill_rect(c, bx, cy - 4, 4, 9, rt->mech);
+    fb_fill_rect(c, bx, cy - 4, 4, 1, rt->mech_hi);
+    fb_fill_rect(c, bx, cy + 4, 4, 1, rt->mech_lo);
     if (open_right) {
-        fb_fill_rect(fb_data, stride, bx, cy - 5, 1, 11, rt->mech_hi);
-        fb_fill_rect(fb_data, stride, bx + 2, cy - 2, 3, 5, rt->mech_lo);
+        fb_fill_rect(c, bx, cy - 4, 1, 9, rt->mech_hi);
+        fb_fill_rect(c, bx + 2, cy - 1, 2, 3, TONE_BLACK);
     } else {
-        fb_fill_rect(fb_data, stride, bx + 4, cy - 5, 1, 11, rt->mech_lo);
-        fb_fill_rect(fb_data, stride, bx, cy - 2, 3, 5, rt->mech_lo);
+        fb_fill_rect(c, bx + 3, cy - 4, 1, 9, rt->mech_lo);
+        fb_fill_rect(c, bx, cy - 1, 2, 3, TONE_BLACK);
     }
-    fb_put_pixel(fb_data, stride, bx + 2, cy - 3, rt->mech_hi);
-    fb_put_pixel(fb_data, stride, bx + 2, cy + 3, rt->mech_hi);
+#else
+    int bx = open_right ? x : (x - 4);
+    fb_fill_rect(c, bx, cy - 5, 5, 11, rt->mech);
+    fb_fill_rect(c, bx, cy - 5, 5, 1, rt->mech_hi);
+    fb_fill_rect(c, bx, cy + 5, 5, 1, rt->mech_lo);
+    if (open_right) {
+        fb_fill_rect(c, bx, cy - 5, 1, 11, rt->mech_hi);
+        fb_fill_rect(c, bx + 2, cy - 2, 3, 5, rt->mech_lo);
+    } else {
+        fb_fill_rect(c, bx + 4, cy - 5, 1, 11, rt->mech_lo);
+        fb_fill_rect(c, bx, cy - 2, 3, 5, rt->mech_lo);
+    }
+    fb_put_pixel(c, bx + 2, cy - 3, rt->mech_hi);
+    fb_put_pixel(c, bx + 2, cy + 3, rt->mech_hi);
+#endif
 }
 
-static void draw_case_bezel(uint8_t *fb_data, int stride, const ResolvedTheme *rt) {
-    // 1px outer chamfer framing the 200x228 watch movement
-    fb_fill_rect(fb_data, stride, 0, 0, SCREEN_W, 1, rt->mech_hi);
-    fb_fill_rect(fb_data, stride, 0, 0, 1, SCREEN_H, rt->mech_hi);
-    fb_fill_rect(fb_data, stride, 0, SCREEN_H - 1, SCREEN_W, 1, rt->mech_lo);
-    fb_fill_rect(fb_data, stride, SCREEN_W - 1, 0, 1, SCREEN_H, rt->mech_lo);
+static void draw_case_bezel(const FbCanvas *c, const ResolvedTheme *rt) {
+#if defined(PBL_ROUND)
+    // Circular beveled watch bezel with 12 radial hour ticks & 4 cardinal jewels
+    for (int py = 0; py < SCREEN_H; py++) {
+        int dy = py - ROUND_CY;
+        int dy2 = dy * dy;
+        int x0 = 0, x1 = SCREEN_W;
+        uint8_t *row;
+        if (!fb_clip_row_x(c, py, &x0, &x1, &row)) continue;
+        for (int px = x0; px < x1; px++) {
+            int dx = px - ROUND_CX;
+            int d2 = dx * dx + dy2;
+            if (d2 >= 125 * 125) {
+                if (d2 < 126 * 126) {
+                    row[px] = GColorBlackARGB8;
+                } else if (d2 < 128 * 128) {
+                    row[px] = rt->mech;
+                } else {
+                    row[px] = (dx + dy < 0) ? rt->mech_hi : rt->mech_lo;
+                }
+            }
+        }
+    }
+    for (int h = 0; h < 12; h++) {
+        int32_t ang = (h * TRIG_MAX_ANGLE) / 12;
+        int32_t cs = cos_lookup(ang);
+        int32_t sn = sin_lookup(ang);
+        bool cardinal = (h % 3 == 0);
+        int r_start = cardinal ? 120 : 121;
+        int r_end = 124;
+        for (int r = r_start; r <= r_end; r++) {
+            int px = ROUND_CX + (r * sn) / TRIG_MAX_RATIO;
+            int py = ROUND_CY - (r * cs) / TRIG_MAX_RATIO;
+            if (cardinal && r >= 121 && r <= 123) {
+                fb_put_pixel(c, px, py, rt->accent);
+                fb_put_pixel(c, px - 1, py, rt->accent_dim);
+                fb_put_pixel(c, px + 1, py, rt->accent_dim);
+                fb_put_pixel(c, px, py - 1, rt->accent_dim);
+                fb_put_pixel(c, px, py + 1, rt->accent_dim);
+            } else {
+                fb_put_pixel(c, px, py, rt->mech_hi);
+            }
+        }
+    }
+#elif defined(PBL_BW)
+    // Crisp 1px white outer frame + 4 corner rivets
+    fb_fill_rect(c, 0, 0, SCREEN_W, 1, TONE_WHITE);
+    fb_fill_rect(c, 0, 0, 1, SCREEN_H, TONE_WHITE);
+    fb_fill_rect(c, 0, SCREEN_H - 1, SCREEN_W, 1, TONE_WHITE);
+    fb_fill_rect(c, SCREEN_W - 1, 0, 1, SCREEN_H, TONE_WHITE);
+    fb_put_pixel(c, 1, 1, TONE_BLACK);
+    fb_put_pixel(c, SCREEN_W - 2, 1, TONE_BLACK);
+    fb_put_pixel(c, 1, SCREEN_H - 2, TONE_BLACK);
+    fb_put_pixel(c, SCREEN_W - 2, SCREEN_H - 2, TONE_BLACK);
+    fb_put_pixel(c, 2, 2, TONE_WHITE);
+    fb_put_pixel(c, SCREEN_W - 3, 2, TONE_WHITE);
+    fb_put_pixel(c, 2, SCREEN_H - 3, TONE_WHITE);
+    fb_put_pixel(c, SCREEN_W - 3, SCREEN_H - 3, TONE_WHITE);
+#else
+    // Original Emery 200x228 beveled bezel
+    fb_fill_rect(c, 0, 0, SCREEN_W, 1, rt->mech_hi);
+    fb_fill_rect(c, 0, 0, 1, SCREEN_H, rt->mech_hi);
+    fb_fill_rect(c, 0, SCREEN_H - 1, SCREEN_W, 1, rt->mech_lo);
+    fb_fill_rect(c, SCREEN_W - 1, 0, 1, SCREEN_H, rt->mech_lo);
 
-    // Inner recessed lip
-    fb_fill_rect(fb_data, stride, 1, 1, SCREEN_W - 2, 1, rt->mech);
-    fb_fill_rect(fb_data, stride, 1, 1, 1, SCREEN_H - 2, rt->mech);
-    fb_fill_rect(fb_data, stride, 1, SCREEN_H - 2, SCREEN_W - 2, 1, rt->mech);
-    fb_fill_rect(fb_data, stride, SCREEN_W - 2, 1, 1, SCREEN_H - 2, rt->mech);
+    fb_fill_rect(c, 1, 1, SCREEN_W - 2, 1, rt->mech);
+    fb_fill_rect(c, 1, 1, 1, SCREEN_H - 2, rt->mech);
+    fb_fill_rect(c, 1, SCREEN_H - 2, SCREEN_W - 2, 1, rt->mech);
+    fb_fill_rect(c, SCREEN_W - 2, 1, 1, SCREEN_H - 2, rt->mech);
 
-    // 4 corner micro-rivets
-    fb_put_pixel(fb_data, stride, 2, 2, rt->mech_hi);
-    fb_put_pixel(fb_data, stride, SCREEN_W - 3, 2, rt->mech_hi);
-    fb_put_pixel(fb_data, stride, 2, SCREEN_H - 3, rt->mech_hi);
-    fb_put_pixel(fb_data, stride, SCREEN_W - 3, SCREEN_H - 3, rt->mech_hi);
+    fb_put_pixel(c, 2, 2, rt->mech_hi);
+    fb_put_pixel(c, SCREEN_W - 3, 2, rt->mech_hi);
+    fb_put_pixel(c, 2, SCREEN_H - 3, rt->mech_hi);
+    fb_put_pixel(c, SCREEN_W - 3, SCREEN_H - 3, rt->mech_hi);
+#endif
 }
 
-static void draw_screw(uint8_t *fb_data, int stride, const ResolvedTheme *rt, int cx, int cy) {
+static void draw_screw(const FbCanvas *c, const ResolvedTheme *rt, int cx, int cy) {
+#if MIN_SCREW_SMALL
+    // Compact 3x3 cross screw for 144x168 monochrome
+    fb_put_pixel(c, cx - 1, cy,     TONE_WHITE);
+    fb_put_pixel(c, cx,     cy - 1, TONE_WHITE);
+    fb_put_pixel(c, cx,     cy,     TONE_BLACK);
+    fb_put_pixel(c, cx + 1, cy,     TONE_WHITE);
+    fb_put_pixel(c, cx,     cy + 1, TONE_WHITE);
+    fb_put_pixel(c, cx - 1, cy - 1, TONE_BLACK);
+    fb_put_pixel(c, cx + 1, cy + 1, TONE_BLACK);
+    (void)rt;
+#else
     for (int dy = -2; dy <= 2; dy++) {
         for (int dx = -2; dx <= 2; dx++) {
             int d2 = dx * dx + dy * dy;
             if (d2 > 5) continue;
-            uint8_t c;
+            uint8_t col;
             if (dx == dy) {
-                c = rt->mech_lo;
+                col = rt->mech_lo;
             } else if (d2 <= 2) {
-                c = rt->mech_hi;
+                col = rt->mech_hi;
             } else {
-                c = rt->mech;
+                col = rt->mech;
             }
-            fb_put_pixel(fb_data, stride, cx + dx, cy + dy, c);
+            fb_put_pixel(c, cx + dx, cy + dy, col);
         }
     }
+#endif
 }
 
-static void draw_gear(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
+static void draw_gear(const FbCanvas *c, const ResolvedTheme *rt,
                       int cx, int cy, int r_outer, int r_inner, int num_teeth,
-                      int32_t angle_offset, bool ruby_hub) {
-    int r_rim = r_inner - 3;
+                      int32_t angle_offset, bool jewel_hub) {
+    int r_rim = r_inner - (r_inner >= 8 ? 3 : 2);
     int r_hub = (r_inner / 3) + 1;
     int r_pinion = r_hub + 2;
     int r_outer2 = r_outer * r_outer;
@@ -397,12 +947,8 @@ static void draw_gear(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
 
     int y0 = cy - r_outer;
     int y1 = cy + r_outer;
-    int x0 = cx - r_outer;
-    int x1 = cx + r_outer;
     if (y0 < 0) y0 = 0;
     if (y1 >= SCREEN_H) y1 = SCREEN_H - 1;
-    if (x0 < 0) x0 = 0;
-    if (x1 >= SCREEN_W) x1 = SCREEN_W - 1;
 
     bool use_lut = (r_outer <= GEAR_LUT_MAX_R);
 
@@ -411,28 +957,37 @@ static void draw_gear(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
         int dy2 = dy * dy;
         int rem = r_outer2 - dy2;
         if (rem < 0) continue;
-        // Fast integer sqrt for small rem (<= 289)
         int x_span = r_outer;
         while (x_span * x_span > rem) x_span--;
         int rx0 = cx - x_span;
-        int rx1 = cx + x_span;
-        if (rx0 < x0) rx0 = x0;
-        if (rx1 > x1) rx1 = x1;
+        int rx1 = cx + x_span + 1;
+        uint8_t *row;
+        if (!fb_clip_row_x(c, py, &rx0, &rx1, &row)) continue;
 
-        uint8_t *row = fb_data + py * stride;
         const uint16_t *lut_row = use_lut ? s_gear_atan2_lut[dy + GEAR_LUT_MAX_R] : NULL;
 
-        for (int px = rx0; px <= rx1; px++) {
+        for (int px = rx0; px < rx1; px++) {
             int dx = px - cx;
             int d2 = dx * dx + dy2;
 
-            if (d2 <= 3 && ruby_hub) {
+            if (d2 <= (jewel_hub ? 2 : 0) && jewel_hub) {
+#ifdef PBL_BW
+                fb_put_pixel_row(row, px, py, (d2 == 0) ? TONE_WHITE : TONE_BLACK);
+#else
+                row[px] = (d2 <= 1) ? rt->accent : rt->accent_dim;
+#endif
+                continue;
+            }
+#ifndef PBL_BW
+            if (d2 <= 3 && jewel_hub) {
                 row[px] = (d2 <= 1) ? rt->accent : rt->accent_dim;
                 continue;
             }
+#endif
             if (d2 <= r_hub2) {
-                row[px] = (dx + dy < 0 && d2 > r_hub2 - 4) ? rt->mech_hi :
-                          (d2 <= r_hub2 - 3) ? rt->mech : rt->mech_lo;
+                uint8_t col = (dx + dy < 0 && d2 > r_hub2 - 4) ? rt->mech_hi :
+                              (d2 <= r_hub2 - 3) ? rt->mech : rt->mech_lo;
+                fb_put_pixel_row(row, px, py, col);
                 continue;
             }
 
@@ -441,20 +996,27 @@ static void draw_gear(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
                 : atan2_lookup((int16_t)dy, (int16_t)dx);
             int32_t ang = (base_ang + angle_offset) & 0xFFFF;
 
-            // Stepped inner pinion ring for 2-layer depth
             if (has_pinion && d2 <= r_pinion2) {
                 uint32_t pin = (((uint32_t)ang << 3)) >> 15;
-                row[px] = ((pin & 1U) == 0U) ? rt->mech_hi : rt->mech_lo;
+                fb_put_pixel_row(row, px, py, ((pin & 1U) == 0U) ? rt->mech_hi : rt->mech_lo);
                 continue;
             }
 
             if (d2 <= r_rim2) {
                 uint32_t frac = ((uint32_t)ang * 5U) & 0xFFFFU;
                 if (frac < 14000U || frac > 51535U) {
-                    row[px] = (dx + dy < 0) ? rt->mech_hi : rt->mech;
+                    fb_put_pixel_row(row, px, py, (dx + dy < 0) ? rt->mech_hi : rt->mech);
                 }
             } else if (d2 <= r_inner2) {
-                // Beveled rim ring (top-left lit, bottom-right shaded)
+#ifdef PBL_BW
+                if (d2 >= r_inner_m1_2) {
+                    fb_put_pixel_row(row, px, py, TONE_WHITE);
+                } else if (d2 <= r_rim_p1_2) {
+                    fb_put_pixel_row(row, px, py, TONE_BLACK);
+                } else {
+                    fb_put_pixel_row(row, px, py, TONE_MID);
+                }
+#else
                 if (dx + dy < -2 && d2 >= r_inner_m1_2) {
                     row[px] = rt->mech_hi;
                 } else if (dx + dy > 2 && d2 <= r_rim_p1_2) {
@@ -462,54 +1024,50 @@ static void draw_gear(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
                 } else {
                     row[px] = rt->mech;
                 }
+#endif
             } else {
                 uint32_t tooth = (((uint32_t)ang * (uint32_t)num_teeth) >> 15) & 1U;
                 if (tooth == 0U) {
-                    row[px] = (dx + dy < 0) ? rt->mech_hi : rt->mech;
+                    fb_put_pixel_row(row, px, py, (dx + dy < 0) ? rt->mech_hi : rt->mech);
                 }
             }
         }
     }
 }
 
-static void draw_cylindrical_roller(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
+static void draw_cylindrical_roller(const FbCanvas *c, const ResolvedTheme *rt,
                                     int x, int y, int w, int h) {
-    fb_fill_rect(fb_data, stride, x - 2, y + 1, 2, 1, rt->mech_hi);
-    fb_fill_rect(fb_data, stride, x + w, y + 1, 2, 1, rt->mech_hi);
+    fb_fill_rect(c, x - 2, y + (h > 2 ? 1 : 0), 2, 1, rt->mech_hi);
+    fb_fill_rect(c, x + w, y + (h > 2 ? 1 : 0), 2, 1, rt->mech_hi);
 
-    fb_fill_rect(fb_data, stride, x, y, w, 1, rt->mech_hi);
+    fb_fill_rect(c, x, y, w, 1, rt->mech_hi);
     if (h > 2) {
-        fb_fill_rect(fb_data, stride, x, y + 1, w, h - 2, rt->mech);
+        fb_fill_rect(c, x, y + 1, w, h - 2, rt->mech);
     }
-    fb_fill_rect(fb_data, stride, x, y + h - 1, w, 1, rt->mech_lo);
+    fb_fill_rect(c, x, y + h - 1, w, 1, rt->mech_lo);
 
-    fb_fill_rect(fb_data, stride, x + 1, y, 2, h, rt->mech);
-    fb_fill_rect(fb_data, stride, x + w - 3, y, 2, h, rt->mech);
+    fb_fill_rect(c, x + 1, y, 2, h, rt->mech);
+    fb_fill_rect(c, x + w - 3, y, 2, h, rt->mech);
 }
 
-static void draw_drive_axle(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
+static void draw_drive_axle(const FbCanvas *c, const ResolvedTheme *rt,
                             int x0, int x1, int y_center) {
     int w = x1 - x0;
-    fb_fill_rect(fb_data, stride, x0, y_center - 1, w, 1, rt->mech_hi);
-    fb_fill_rect(fb_data, stride, x0, y_center,     w, 1, rt->mech);
-    fb_fill_rect(fb_data, stride, x0, y_center + 1, w, 1, rt->mech_lo);
+    fb_fill_rect(c, x0, y_center - 1, w, 1, rt->mech_hi);
+    fb_fill_rect(c, x0, y_center,     w, 1, rt->mech);
+    fb_fill_rect(c, x0, y_center + 1, w, 1, rt->mech_lo);
 }
 
-static void draw_skeleton_bridge(uint8_t *fb_data, int stride, const ResolvedTheme *rt,
+static void draw_skeleton_bridge(const FbCanvas *c, const ResolvedTheme *rt,
                                  int x, int y, int w, int h) {
-    fb_fill_rect(fb_data, stride, x, y, w, h, rt->mech);
-    fb_fill_rect(fb_data, stride, x, y, w, 1, rt->mech_hi);
-    fb_fill_rect(fb_data, stride, x, y + h - 1, w, 1, rt->mech_lo);
+    fb_fill_rect(c, x, y, w, h, rt->mech);
+    fb_fill_rect(c, x, y, w, 1, rt->mech_hi);
+    fb_fill_rect(c, x, y + h - 1, w, 1, rt->mech_lo);
 }
 
 // ==================== Unified Skeletonized Chassis ====================
 
-static void draw_mechanical_chassis(uint8_t *fb_data, int stride,
-                                    const WatchDisplayState *state,
-                                    const ResolvedTheme *rt) {
-    bool rev = state->min_slope_reverse;
-    draw_brushed_chassis_bg(fb_data, stride, rt, rev);
-
+static int32_t compute_gear_rot(const WatchDisplayState *state) {
     int32_t gear_rot = 0;
     for (int i = 0; i < 3; i++) {
         if (state->min_anim_p[i] < 1000) {
@@ -541,28 +1099,142 @@ static void draw_mechanical_chassis(uint8_t *fb_data, int stride,
     if (state->date_anim_p < 1000) {
         gear_rot += (state->date_anim_p * 5460) / 1000;
     }
+    return gear_rot;
+}
 
-    draw_skeleton_bridge(fb_data, stride, rt, 6, 74, 186, 5);
-    draw_skeleton_bridge(fb_data, stride, rt, 2, 173, 196, 5);
-    draw_skeleton_bridge(fb_data, stride, rt, 152, 8, 8, 170);
+static void draw_mechanical_chassis(const FbCanvas *c,
+                                    const WatchDisplayState *state,
+                                    const ResolvedTheme *rt) {
+    bool rev = state->min_slope_reverse;
+    draw_brushed_chassis_bg(c, rt, rev);
+    int32_t gear_rot = compute_gear_rot(state);
 
-    // Subtle bridge graduation marks along upper & lower crossbridges
-    for (int gx = 32; gx < 144; gx += 12) {
-        fb_fill_rect(fb_data, stride, gx, 76, 1, 2, rt->mech_lo);
-        fb_fill_rect(fb_data, stride, gx, 175, 1, 2, rt->mech_lo);
+#if defined(PBL_BW)
+    // Compact 144x168 monochrome skeleton bridges
+    draw_skeleton_bridge(c, rt, 3, 53, 138, 4);
+    draw_skeleton_bridge(c, rt, 2, 129, 140, 4);
+    draw_skeleton_bridge(c, rt, 109, 5, 4, 128);
+
+    // Side L-brackets mirrored to belt slope
+    if (!rev) {
+        draw_skeleton_bridge(c, rt, 2, 114, 12, 3);
+        draw_skeleton_bridge(c, rt, 2, 86, 3, 44);
+        draw_skeleton_bridge(c, rt, 130, 72, 12, 3);
+        draw_skeleton_bridge(c, rt, 139, 57, 3, 40);
+    } else {
+        draw_skeleton_bridge(c, rt, 2, 72, 12, 3);
+        draw_skeleton_bridge(c, rt, 2, 57, 3, 40);
+        draw_skeleton_bridge(c, rt, 130, 114, 12, 3);
+        draw_skeleton_bridge(c, rt, 139, 86, 3, 44);
     }
 
-    // Side L-brackets & tension struts mirrored to match active belt slope (\ or /)
+    // Compact meshing gears with crisp white jewel centers
+    draw_gear(c, rt, 15, 55, 11, 8, 10, gear_rot, true);
+    draw_gear(c, rt, 52, 54, 9, 6, 8, -gear_rot + 1800, false);
+    draw_gear(c, rt, 111, 53, 11, 8, 10, gear_rot + 900, true);
+    draw_gear(c, rt, 39, 93, 11, 8, 10, -gear_rot, false);
+    draw_gear(c, rt, 71, 93, 12, 9, 12, gear_rot + 1200, true);
+    draw_gear(c, rt, 103, 93, 11, 8, 10, -gear_rot + 600, false);
+    draw_gear(c, rt, 12, 131, 10, 7, 10, gear_rot + 400, true);
+    draw_gear(c, rt, 131, 131, 10, 7, 10, -gear_rot, true);
+
+    // Horizontal drive axles + compact saddles
+    draw_drive_axle(c, rt, 1, 112, HOUR_SHAFT_Y);
+    draw_drive_axle(c, rt, 1, 143, DATE_SHAFT_Y);
+    draw_bearing_bracket(c, rt, 1, HOUR_SHAFT_Y, true);
+    draw_bearing_bracket(c, rt, 112, HOUR_SHAFT_Y, false);
+    draw_bearing_bracket(c, rt, 1, DATE_SHAFT_Y, true);
+    draw_bearing_bracket(c, rt, 142, DATE_SHAFT_Y, false);
+
+    draw_screw(c, rt, 111, 55);
+    draw_screw(c, rt, 111, 131);
+
+#elif defined(PBL_PLATFORM_GABBRO)
+    // Round 260x260 skeleton bridges tailored to circular case
+    draw_skeleton_bridge(c, rt, 18, 94, 224, 5);
+    draw_skeleton_bridge(c, rt, 18, 178, 224, 5);
+    draw_skeleton_bridge(c, rt, 178, 39, 5, 144);
+
+    // Subtle bridge graduation marks
+    for (int gx = 52; gx < 172; gx += 12) {
+        fb_fill_rect(c, gx, 96, 1, 2, rt->mech_lo);
+        fb_fill_rect(c, gx, 180, 1, 2, rt->mech_lo);
+    }
+
+    // Diagonal tension struts behind slanted minute treads
+    for (int y = 99; y < 178; y++) {
+        int x_s1 = 70 + ((y - 99) * 18) / 79;
+        int x_s2 = 170 - ((y - 99) * 18) / 79;
+        if (rev) {
+            x_s1 = SCREEN_W - 4 - x_s1;
+            x_s2 = SCREEN_W - 4 - x_s2;
+        }
+        fb_fill_rect(c, x_s1, y, 4, 1, rt->mech);
+        fb_fill_rect(c, x_s2, y, 4, 1, rt->mech);
+    }
+
+    // Top crown arc gear cluster (showcases extra round-screen top space)
+    draw_gear(c, rt, 130, 22, 15, 11, 14, gear_rot + 500, true);
+    draw_gear(c, rt, 100, 27, 11, 8, 10, -gear_rot + 1400, false);
+    draw_gear(c, rt, 160, 27, 11, 8, 10, -gear_rot + 800, false);
+
+    // Bottom balance-wheel arc gear cluster (showcases extra round-screen bottom space)
+    draw_gear(c, rt, 130, 238, 15, 11, 14, -gear_rot + 300, true);
+    draw_gear(c, rt, 100, 233, 11, 8, 10, gear_rot + 1100, false);
+    draw_gear(c, rt, 160, 233, 11, 8, 10, gear_rot + 700, false);
+
+    // Mid-equator & seam meshing gear train
+    draw_gear(c, rt, 30, 96, 15, 11, 12, gear_rot, true);
+    draw_gear(c, rt, 84, 95, 12, 9, 10, -gear_rot + 1800, false);
+    draw_gear(c, rt, 138, 95, 11, 8, 10, gear_rot + 600, false);
+    draw_gear(c, rt, 181, 93, 15, 11, 14, gear_rot + 900, true);
+    draw_gear(c, rt, rev ? 24 : 236, 122, 14, 10, 12, -gear_rot + 1100, true);
+    draw_gear(c, rt, rev ? 236 : 24, 154, 12, 9, 10, gear_rot + 2400, false);
+
+    draw_gear(c, rt, 80, 138, 15, 11, 12, -gear_rot, false);
+    draw_gear(c, rt, 130, 138, 17, 13, 14, gear_rot + 1200, true);
+    draw_gear(c, rt, 178, 138, 15, 11, 12, -gear_rot + 600, false);
+
+    draw_gear(c, rt, 30, 180, 14, 10, 12, gear_rot + 400, true);
+    draw_gear(c, rt, 94, 181, 10, 7, 10, -gear_rot + 900, false);
+    draw_gear(c, rt, 160, 181, 10, 7, 10, gear_rot + 300, false);
+    draw_gear(c, rt, 228, 180, 14, 10, 12, -gear_rot, true);
+
+    // Exposed horizontal drive axles with bearing brackets
+    draw_drive_axle(c, rt, 24, 182, HOUR_SHAFT_Y);
+    draw_drive_axle(c, rt, 28, 232, DATE_SHAFT_Y);
+    draw_bearing_bracket(c, rt, 24, HOUR_SHAFT_Y, true);
+    draw_bearing_bracket(c, rt, 182, HOUR_SHAFT_Y, false);
+    draw_bearing_bracket(c, rt, 28, DATE_SHAFT_Y, true);
+    draw_bearing_bracket(c, rt, 231, DATE_SHAFT_Y, false);
+
+    // Anchor screws
+    draw_screw(c, rt, 180, 96);
+    draw_screw(c, rt, 180, 180);
+    draw_screw(c, rt, 130, 41);
+    draw_screw(c, rt, 130, 221);
+
+#else
+    // Original Emery 200x228 skeletonized chassis
+    draw_skeleton_bridge(c, rt, 6, 74, 186, 5);
+    draw_skeleton_bridge(c, rt, 2, 173, 196, 5);
+    draw_skeleton_bridge(c, rt, 152, 8, 8, 170);
+
+    for (int gx = 32; gx < 144; gx += 12) {
+        fb_fill_rect(c, gx, 76, 1, 2, rt->mech_lo);
+        fb_fill_rect(c, gx, 175, 1, 2, rt->mech_lo);
+    }
+
     if (!rev) {
-        draw_skeleton_bridge(fb_data, stride, rt, 2, 156, 18, 4);
-        draw_skeleton_bridge(fb_data, stride, rt, 2, 118, 4, 58);
-        draw_skeleton_bridge(fb_data, stride, rt, 180, 96, 18, 4);
-        draw_skeleton_bridge(fb_data, stride, rt, 194, 78, 4, 56);
+        draw_skeleton_bridge(c, rt, 2, 156, 18, 4);
+        draw_skeleton_bridge(c, rt, 2, 118, 4, 58);
+        draw_skeleton_bridge(c, rt, 180, 96, 18, 4);
+        draw_skeleton_bridge(c, rt, 194, 78, 4, 56);
     } else {
-        draw_skeleton_bridge(fb_data, stride, rt, 2, 96, 18, 4);
-        draw_skeleton_bridge(fb_data, stride, rt, 2, 78, 4, 56);
-        draw_skeleton_bridge(fb_data, stride, rt, 180, 156, 18, 4);
-        draw_skeleton_bridge(fb_data, stride, rt, 194, 118, 4, 58);
+        draw_skeleton_bridge(c, rt, 2, 96, 18, 4);
+        draw_skeleton_bridge(c, rt, 2, 78, 4, 56);
+        draw_skeleton_bridge(c, rt, 180, 156, 18, 4);
+        draw_skeleton_bridge(c, rt, 194, 118, 4, 58);
     }
 
     for (int y = 80; y < 174; y++) {
@@ -572,52 +1244,55 @@ static void draw_mechanical_chassis(uint8_t *fb_data, int stride,
             x_s1 = SCREEN_W - 4 - x_s1;
             x_s2 = SCREEN_W - 4 - x_s2;
         }
-        fb_fill_rect(fb_data, stride, x_s1, y, 4, 1, rt->mech);
-        fb_fill_rect(fb_data, stride, x_s2, y, 4, 1, rt->mech);
+        fb_fill_rect(c, x_s1, y, 4, 1, rt->mech);
+        fb_fill_rect(c, x_s2, y, 4, 1, rt->mech);
     }
 
-    // Exposed meshing gear train (2-layer beveled gears)
-    // Upper seam & outer triangle
-    draw_gear(fb_data, stride, rt, 20, 76, 16, 12, 14, gear_rot, true);
-    draw_gear(fb_data, stride, rt, 64, 74, 12, 9, 10, -gear_rot + 1800, false);
-    draw_gear(fb_data, stride, rt, 112, 75, 11, 8, 10, gear_rot + 600, false);
-    draw_gear(fb_data, stride, rt, 154, 72, 16, 12, 14, gear_rot + 900, true);
-    draw_gear(fb_data, stride, rt, rev ? 10 : 190, 114, 14, 10, 12, -gear_rot + 1100, true);
+    draw_gear(c, rt, 20, 76, 16, 12, 14, gear_rot, true);
+    draw_gear(c, rt, 64, 74, 12, 9, 10, -gear_rot + 1800, false);
+    draw_gear(c, rt, 112, 75, 11, 8, 10, gear_rot + 600, false);
+    draw_gear(c, rt, 154, 72, 16, 12, 14, gear_rot + 900, true);
+    draw_gear(c, rt, rev ? 10 : 190, 114, 14, 10, 12, -gear_rot + 1100, true);
 
-    // Mid-chassis peeking gears behind slanted belts
-    draw_gear(fb_data, stride, rt, 54, 126, 15, 11, 12, -gear_rot, false);
-    draw_gear(fb_data, stride, rt, 100, 126, 17, 13, 14, gear_rot + 1200, true);
-    draw_gear(fb_data, stride, rt, 146, 126, 15, 11, 12, -gear_rot + 600, false);
+    draw_gear(c, rt, 54, 126, 15, 11, 12, -gear_rot, false);
+    draw_gear(c, rt, 100, 126, 17, 13, 14, gear_rot + 1200, true);
+    draw_gear(c, rt, 146, 126, 15, 11, 12, -gear_rot + 600, false);
 
-    // Lower triangle tension pulley & lower seam gears
-    draw_gear(fb_data, stride, rt, rev ? 192 : 8, 140, 12, 9, 10, gear_rot + 2400, false);
-    draw_gear(fb_data, stride, rt, 16, 175, 15, 11, 12, gear_rot + 400, true);
-    draw_gear(fb_data, stride, rt, 72, 176, 10, 7, 10, -gear_rot + 900, false);
-    draw_gear(fb_data, stride, rt, 130, 176, 10, 7, 10, gear_rot + 300, false);
-    draw_gear(fb_data, stride, rt, 184, 175, 14, 10, 12, -gear_rot, true);
+    draw_gear(c, rt, rev ? 192 : 8, 140, 12, 9, 10, gear_rot + 2400, false);
+    draw_gear(c, rt, 16, 175, 15, 11, 12, gear_rot + 400, true);
+    draw_gear(c, rt, 72, 176, 10, 7, 10, -gear_rot + 900, false);
+    draw_gear(c, rt, 130, 176, 10, 7, 10, gear_rot + 300, false);
+    draw_gear(c, rt, 184, 175, 14, 10, 12, -gear_rot, true);
 
-    // Exposed horizontal drive axles with U-shaped bearing brackets
-    draw_drive_axle(fb_data, stride, rt, 1, 156, 39);
-    draw_drive_axle(fb_data, stride, rt, 1, 199, 200);
-    draw_bearing_bracket(fb_data, stride, rt, 1, 39, true);
-    draw_bearing_bracket(fb_data, stride, rt, 157, 39, false);
-    draw_bearing_bracket(fb_data, stride, rt, 1, 200, true);
-    draw_bearing_bracket(fb_data, stride, rt, 198, 200, false);
+    draw_drive_axle(c, rt, 1, 156, 39);
+    draw_drive_axle(c, rt, 1, 199, 200);
+    draw_bearing_bracket(c, rt, 1, 39, true);
+    draw_bearing_bracket(c, rt, 157, 39, false);
+    draw_bearing_bracket(c, rt, 1, 200, true);
+    draw_bearing_bracket(c, rt, 198, 200, false);
 
-    // Bridge & bracket anchor screws
-    draw_screw(fb_data, stride, rt, rev ? 193 : 6, 158);
-    draw_screw(fb_data, stride, rt, rev ? 6 : 193, 98);
-    draw_screw(fb_data, stride, rt, 156, 76);
-    draw_screw(fb_data, stride, rt, 156, 175);
+    draw_screw(c, rt, rev ? 193 : 6, 158);
+    draw_screw(c, rt, rev ? 6 : 193, 98);
+    draw_screw(c, rt, 156, 76);
+    draw_screw(c, rt, 156, 175);
+#endif
 }
 
-// ==================== 2-bit Glyph Blitter ====================
+// ==================== 1-bit / 2-bit Glyph Blitters ====================
 
-static void blit_glyph_2bit(uint8_t *fb_data, int stride,
-                            const GlyphAtlas *atlas, uint8_t glyph_id,
-                            int dst_x, int dst_y, int dst_h,
-                            int clip_x0, int clip_y0, int clip_x1, int clip_y1,
-                            const InkRamp *ramp, bool dim) {
+static inline uint8_t read_glyph_level(const uint8_t *grow, int sx) {
+#if GLYPH_BPP == 1
+    return ((grow[sx >> 3] >> (sx & 7)) & 1U) ? 3U : 0U;
+#else
+    return (uint8_t)((grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03U);
+#endif
+}
+
+static void blit_glyph(const FbCanvas *c,
+                       const GlyphAtlas *atlas, uint8_t glyph_id,
+                       int dst_x, int dst_y, int dst_h,
+                       int clip_x0, int clip_y0, int clip_x1, int clip_y1,
+                       const InkRamp *ramp, bool dim) {
     if (!atlas->data || glyph_id == GLYPH_NONE || glyph_id >= atlas->count || dst_h <= 0) {
         return;
     }
@@ -632,22 +1307,33 @@ static void blit_glyph_2bit(uint8_t *fb_data, int stride,
     if (y0 < 0) y0 = 0;
     if (y1 > SCREEN_H) y1 = SCREEN_H;
 
-    int x0 = dst_x < clip_x0 ? clip_x0 : dst_x;
-    int x1 = (dst_x + gw) > clip_x1 ? clip_x1 : (dst_x + gw);
-    if (x0 < 0) x0 = 0;
-    if (x1 > SCREEN_W) x1 = SCREEN_W;
-    if (x0 >= x1 || y0 >= y1) return;
+    int bx0 = dst_x < clip_x0 ? clip_x0 : dst_x;
+    int bx1 = (dst_x + gw) > clip_x1 ? clip_x1 : (dst_x + gw);
+    if (bx0 >= bx1 || y0 >= y1) return;
 
     bool unscaled = (dst_h == gh);
     uint8_t bg_c = ramp->aa[0];
 
     for (int py = y0; py < y1; py++) {
+        int x0 = bx0, x1 = bx1;
+        uint8_t *fb_row;
+        if (!fb_clip_row_x(c, py, &x0, &x1, &fb_row)) continue;
+
         int sy = unscaled ? (py - dst_y) : (((py - dst_y) * gh) / dst_h);
         if (sy < 0) sy = 0;
         if (sy >= gh) sy = gh - 1;
         const uint8_t *grow = gdata + sy * gstride;
-        uint8_t *fb_row = fb_data + py * stride;
 
+#if GLYPH_BPP == 1
+        uint8_t ink_c = ramp->aa[3];
+        if (dim && ink_c == bg_c) continue;
+        for (int px = x0; px < x1; px++) {
+            int sx = px - dst_x;
+            if ((grow[sx >> 3] >> (sx & 7)) & 1U) {
+                fb_put_pixel_row(fb_row, px, py, ink_c);
+            }
+        }
+#else
         int px = x0;
         while (px < x1) {
             int sx = px - dst_x;
@@ -664,8 +1350,8 @@ static void blit_glyph_2bit(uint8_t *fb_data, int stride,
                 for (int k = 0; k < chunk; k++, px++, packed >>= 2) {
                     uint8_t level = packed & 0x03;
                     if (level != 0) {
-                        uint8_t c = ramp->aa[level];
-                        if (c != bg_c) fb_row[px] = c;
+                        uint8_t col = ramp->aa[level];
+                        if (col != bg_c) fb_row[px] = col;
                     }
                 }
             } else {
@@ -677,23 +1363,22 @@ static void blit_glyph_2bit(uint8_t *fb_data, int stride,
                 }
             }
         }
+#endif
     }
 }
 
-static void blit_glyph_2bit_scaled(uint8_t *fb_data, int stride,
-                                   const GlyphAtlas *atlas, uint8_t glyph_id,
-                                   int dst_x, int dst_y, int dst_w, int dst_h,
-                                   int clip_x0, int clip_y0, int clip_x1, int clip_y1,
-                                   const InkRamp *ramp, bool dim) {
+static void blit_glyph_scaled(const FbCanvas *c,
+                              const GlyphAtlas *atlas, uint8_t glyph_id,
+                              int dst_x, int dst_y, int dst_w, int dst_h,
+                              int clip_x0, int clip_y0, int clip_x1, int clip_y1,
+                              const InkRamp *ramp, bool dim) {
     if (!atlas->data || glyph_id == GLYPH_NONE || glyph_id >= atlas->count ||
         dst_w <= 0 || dst_h <= 0) {
         return;
     }
     if (dst_w == atlas->width) {
-        blit_glyph_2bit(fb_data, stride, atlas, glyph_id,
-                        dst_x, dst_y, dst_h,
-                        clip_x0, clip_y0, clip_x1, clip_y1,
-                        ramp, dim);
+        blit_glyph(c, atlas, glyph_id, dst_x, dst_y, dst_h,
+                   clip_x0, clip_y0, clip_x1, clip_y1, ramp, dim);
         return;
     }
 
@@ -707,52 +1392,48 @@ static void blit_glyph_2bit_scaled(uint8_t *fb_data, int stride,
     if (y0 < 0) y0 = 0;
     if (y1 > SCREEN_H) y1 = SCREEN_H;
 
-    int x0 = dst_x < clip_x0 ? clip_x0 : dst_x;
-    int x1 = (dst_x + dst_w) > clip_x1 ? clip_x1 : (dst_x + dst_w);
-    if (x0 < 0) x0 = 0;
-    if (x1 > SCREEN_W) x1 = SCREEN_W;
-    if (x0 >= x1 || y0 >= y1) return;
+    int bx0 = dst_x < clip_x0 ? clip_x0 : dst_x;
+    int bx1 = (dst_x + dst_w) > clip_x1 ? clip_x1 : (dst_x + dst_w);
+    if (bx0 >= bx1 || y0 >= y1) return;
 
     uint32_t sy_step = ((uint32_t)gh << 16) / (uint32_t)dst_h;
     uint32_t sx_step = ((uint32_t)gw << 16) / (uint32_t)dst_w;
     uint32_t sy_acc = (uint32_t)(y0 - dst_y) * sy_step;
-    uint32_t sx_start = (uint32_t)(x0 - dst_x) * sx_step;
     uint8_t bg_c = ramp->aa[0];
 
     for (int py = y0; py < y1; py++, sy_acc += sy_step) {
+        int x0 = bx0, x1 = bx1;
+        uint8_t *fb_row;
+        if (!fb_clip_row_x(c, py, &x0, &x1, &fb_row)) continue;
+
         int sy = (int)(sy_acc >> 16);
         if (sy >= gh) sy = gh - 1;
         const uint8_t *grow = gdata + sy * gstride;
-        uint8_t *fb_row = fb_data + py * stride;
-        uint32_t sx_acc = sx_start;
+        uint32_t sx_acc = (uint32_t)(x0 - dst_x) * sx_step;
 
         if (dim) {
             for (int px = x0; px < x1; px++, sx_acc += sx_step) {
                 int sx = (int)(sx_acc >> 16);
                 if (sx >= gw) sx = gw - 1;
-                uint8_t level = (grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03;
+                uint8_t level = read_glyph_level(grow, sx);
                 if (level != 0) {
-                    uint8_t c = ramp->aa[level];
-                    if (c != bg_c) fb_row[px] = c;
+                    uint8_t col = ramp->aa[level];
+                    if (col != bg_c) fb_put_pixel_row(fb_row, px, py, col);
                 }
             }
         } else {
             for (int px = x0; px < x1; px++, sx_acc += sx_step) {
                 int sx = (int)(sx_acc >> 16);
                 if (sx >= gw) sx = gw - 1;
-                uint8_t level = (grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03;
+                uint8_t level = read_glyph_level(grow, sx);
                 if (level != 0) {
-                    fb_row[px] = ramp->aa[level];
+                    fb_put_pixel_row(fb_row, px, py, ramp->aa[level]);
                 }
             }
         }
     }
 }
 
-// 3-phase mechanical prism clearance curve:
-//   [0, p_ret)           : retract into chassis clearance (retract_p 0 -> 1000, flip_p = 0)
-//   [p_ret, 1000-p_ret]  : rotate freely while retracted  (retract_p = 1000,    flip_p 0 -> 1000)
-//   (1000-p_ret, 1000]   : rise back flush with surface   (retract_p 1000 -> 0, flip_p = 1000)
 static void compute_retract_flip_phase(int anim_p, int p_ret,
                                        int *out_retract_p, int *out_flip_p) {
     if (anim_p <= 0) {
@@ -785,9 +1466,9 @@ static void compute_retract_flip_phase(int anim_p, int p_ret,
 
 // ==================== 3D Cube Flip Tile (Hour & Date) ====================
 
-static void fb_fill_chamfer_rect(uint8_t *fb_data, int stride,
+static void fb_fill_chamfer_rect(const FbCanvas *c,
                                  int x, int y, int w, int h,
-                                 int ch_top, int ch_bot, uint8_t argb) {
+                                 int ch_top, int ch_bot, uint8_t tone) {
     if (w <= 0 || h <= 0) return;
     for (int row = 0; row < h; row++) {
         int inset = 0;
@@ -798,20 +1479,23 @@ static void fb_fill_chamfer_rect(uint8_t *fb_data, int stride,
         }
         int rw = w - 2 * inset;
         if (rw > 0) {
-            fb_fill_rect(fb_data, stride, x + inset, y + row, rw, 1, argb);
+            fb_fill_span(c, y + row, x + inset, x + inset + rw, tone);
         }
     }
 }
 
-static void draw_chamfer_washi_rect(uint8_t *fb_data, int stride,
-                                    const ResolvedTheme *rt,
+static void draw_chamfer_washi_rect(const FbCanvas *c, const ResolvedTheme *rt,
                                     int x, int y, int w, int h,
                                     int ch_top, int ch_bot, int tier) {
     if (w <= 0 || h <= 0) return;
+#ifdef PBL_BW
+    if (tier > 1) tier = 1;
+#endif
     uint8_t base = rt->paper[tier];
+#ifdef PBL_COLOR
     uint8_t speckle = rt->paper_speckle;
     bool do_speckle = (tier == 0 && speckle != base);
-
+#endif
     for (int row = 0; row < h; row++) {
         int py = y + row;
         if ((unsigned)py >= SCREEN_H) continue;
@@ -823,13 +1507,11 @@ static void draw_chamfer_washi_rect(uint8_t *fb_data, int stride,
         }
         int x0 = x + inset;
         int x1 = x + w - inset;
-        if (x0 < 0) x0 = 0;
-        if (x1 > SCREEN_W) x1 = SCREEN_W;
-        if (x0 >= x1) continue;
-
-        uint8_t *fb_row = fb_data + py * stride;
-        memset(fb_row + x0, base, (size_t)(x1 - x0));
+        fb_fill_span(c, py, x0, x1, base);
+#ifdef PBL_COLOR
         if (do_speckle) {
+            uint8_t *fb_row;
+            if (!fb_clip_row_x(c, py, &x0, &x1, &fb_row)) continue;
             int y_term = py * 139;
             for (int px = x0; px < x1; px++) {
                 if (((px * 73 + y_term + (px ^ py) * 19) & 63) == 0) {
@@ -837,137 +1519,146 @@ static void draw_chamfer_washi_rect(uint8_t *fb_data, int stride,
                 }
             }
         }
+#endif
     }
 }
 
-// Draws machined chamfered metallic carrier frame, corner retaining lugs, and
-// top/bottom slidable-faceplate extraction notches on Hour & Date blocks.
-static void draw_cartridge_frame(uint8_t *fb_data, int stride,
-                                 const ResolvedTheme *rt,
+static void draw_cartridge_frame(const FbCanvas *c, const ResolvedTheme *rt,
                                  int x, int y, int w, int h,
                                  int ch_top, int ch_bot,
                                  bool is_large, bool draw_top, bool draw_bot) {
     if (w < 8 || h < 4) return;
 
-    // 1. Vertical metallic slide-rail edges (between top & bottom chamfers)
     int v_y0 = y + ch_top;
     int v_y1 = y + h - ch_bot;
     if (v_y1 > v_y0) {
-        fb_fill_rect(fb_data, stride, x, v_y0, 1, v_y1 - v_y0, rt->mech_hi);
-        fb_fill_rect(fb_data, stride, x + w - 1, v_y0, 1, v_y1 - v_y0, rt->mech_lo);
+        fb_fill_rect(c, x, v_y0, 1, v_y1 - v_y0, rt->mech_hi);
+        fb_fill_rect(c, x + w - 1, v_y0, 1, v_y1 - v_y0, rt->mech_lo);
+#ifndef PBL_BW
         if (is_large) {
-            // Subtle inner slide-channel shadow inside the vertical carrier rails
-            fb_fill_rect(fb_data, stride, x + 1, v_y0, 1, v_y1 - v_y0, rt->paper_edge_hi);
-            fb_fill_rect(fb_data, stride, x + w - 2, v_y0, 1, v_y1 - v_y0, rt->paper_edge_lo);
+            fb_fill_rect(c, x + 1, v_y0, 1, v_y1 - v_y0, rt->paper_edge_hi);
+            fb_fill_rect(c, x + w - 2, v_y0, 1, v_y1 - v_y0, rt->paper_edge_lo);
         }
+#endif
     }
 
-    // 2. Top edge, 45-degree chamfered corner clips, and slidable cartridge extraction notch
+    int nw = is_large ? HOUR_NOTCH_W : DATE_NOTCH_W;
+
     if (draw_top && h >= ch_top + 2) {
         int top_span = w - 2 * ch_top;
         if (top_span > 0) {
-            fb_fill_rect(fb_data, stride, x + ch_top, y, top_span, 1, rt->mech_hi);
-            // Recessed insert seam line showing the removable washi card edge
+            fb_fill_rect(c, x + ch_top, y, top_span, 1, rt->mech_hi);
+#ifndef PBL_BW
             if (is_large && h >= 8 && top_span > 2) {
-                fb_fill_rect(fb_data, stride, x + ch_top + 1, y + 2, top_span - 2, 1, rt->paper_edge_hi);
+                fb_fill_rect(c, x + ch_top + 1, y + 2, top_span - 2, 1, rt->paper_edge_hi);
             }
+#endif
         }
-        // 45-degree chamfered metallic corner lugs (top-left lit, top-right mid)
         for (int k = 0; k <= ch_top; k++) {
             int lx = x + ch_top - k;
             int rx = x + w - 1 - ch_top + k;
             int py = y + k;
-            fb_put_pixel(fb_data, stride, lx, py, rt->mech_hi);
-            fb_put_pixel(fb_data, stride, rx, py, rt->mech);
+            fb_put_pixel(c, lx, py, rt->mech_hi);
+            fb_put_pixel(c, rx, py, rt->mech);
+#ifndef PBL_BW
             if (is_large && k > 0 && k < ch_top) {
-                fb_put_pixel(fb_data, stride, lx + 1, py, rt->mech);
-                fb_put_pixel(fb_data, stride, rx - 1, py, rt->mech_lo);
+                fb_put_pixel(c, lx + 1, py, rt->mech);
+                fb_put_pixel(c, rx - 1, py, rt->mech_lo);
             }
+#endif
         }
-        // Centered top cartridge extraction thumb-notch (抽換卡榫缺口)
-        int nw = is_large ? 10 : 5;
         if (top_span >= nw + 4) {
             int nx = x + (w - nw) / 2;
-            fb_fill_rect(fb_data, stride, nx, y, nw, 1, GColorBlackARGB8);
-            fb_fill_rect(fb_data, stride, nx + 1, y + 1, nw - 2, 1, rt->mech_lo);
-            fb_put_pixel(fb_data, stride, nx, y + 1, rt->mech_hi);
-            fb_put_pixel(fb_data, stride, nx + nw - 1, y + 1, rt->mech_lo);
-            if (is_large && h >= 8) {
-                fb_fill_rect(fb_data, stride, nx + 1, y + 2, nw - 2, 1, rt->mech);
+            fb_fill_rect(c, nx, y, nw, 1, TONE_BLACK);
+            if (nw > 2) {
+                fb_fill_rect(c, nx + 1, y + 1, nw - 2, 1, rt->mech_lo);
             }
+            fb_put_pixel(c, nx, y + 1, rt->mech_hi);
+            fb_put_pixel(c, nx + nw - 1, y + 1, rt->mech_lo);
+#ifndef PBL_BW
+            if (is_large && h >= 8 && nw > 2) {
+                fb_fill_rect(c, nx + 1, y + 2, nw - 2, 1, rt->mech);
+            }
+#endif
         }
-        // Tiny side retaining clip teeth just below top chamfer (Hour blocks)
+#ifndef PBL_BW
         if (is_large && h >= ch_top + 10) {
-            fb_fill_rect(fb_data, stride, x + 1, y + ch_top + 2, 2, 2, rt->mech);
-            fb_fill_rect(fb_data, stride, x + w - 3, y + ch_top + 2, 2, 2, rt->mech_lo);
+            fb_fill_rect(c, x + 1, y + ch_top + 2, 2, 2, rt->mech);
+            fb_fill_rect(c, x + w - 3, y + ch_top + 2, 2, 2, rt->mech_lo);
         }
+#endif
     }
 
-    // 3. Bottom edge, 45-degree chamfered corner clips, and cartridge retention latch
     if (draw_bot && h >= ch_bot + 2) {
         int bot_span = w - 2 * ch_bot;
         int by = y + h - 1;
         if (bot_span > 0) {
-            fb_fill_rect(fb_data, stride, x + ch_bot, by, bot_span, 1, rt->mech_lo);
+            fb_fill_rect(c, x + ch_bot, by, bot_span, 1, rt->mech_lo);
+#ifndef PBL_BW
             if (is_large && h >= 8 && bot_span > 2) {
-                fb_fill_rect(fb_data, stride, x + ch_bot + 1, by - 2, bot_span - 2, 1, rt->paper_edge_lo);
+                fb_fill_rect(c, x + ch_bot + 1, by - 2, bot_span - 2, 1, rt->paper_edge_lo);
             }
+#endif
         }
-        // 45-degree chamfered metallic corner lugs (bottom-left mid, bottom-right shaded)
         for (int k = 0; k <= ch_bot; k++) {
             int lx = x + ch_bot - k;
             int rx = x + w - 1 - ch_bot + k;
             int py = by - k;
-            fb_put_pixel(fb_data, stride, lx, py, rt->mech);
-            fb_put_pixel(fb_data, stride, rx, py, rt->mech_lo);
+            fb_put_pixel(c, lx, py, rt->mech);
+            fb_put_pixel(c, rx, py, rt->mech_lo);
+#ifndef PBL_BW
             if (is_large && k > 0 && k < ch_bot) {
-                fb_put_pixel(fb_data, stride, lx + 1, py, rt->mech_lo);
-                fb_put_pixel(fb_data, stride, rx - 1, py, rt->mech_lo);
+                fb_put_pixel(c, lx + 1, py, rt->mech_lo);
+                fb_put_pixel(c, rx - 1, py, rt->mech_lo);
             }
+#endif
         }
-        // Centered bottom retention detent latch
-        int nw = is_large ? 10 : 5;
         if (bot_span >= nw + 4) {
             int nx = x + (w - nw) / 2;
-            fb_fill_rect(fb_data, stride, nx, by, nw, 1, GColorBlackARGB8);
-            fb_fill_rect(fb_data, stride, nx + 1, by - 1, nw - 2, 1, rt->mech);
-            fb_put_pixel(fb_data, stride, nx, by - 1, rt->mech_hi);
-            fb_put_pixel(fb_data, stride, nx + nw - 1, by - 1, rt->mech_lo);
-            if (is_large && h >= 8) {
-                fb_fill_rect(fb_data, stride, nx + 1, by - 2, nw - 2, 1, rt->mech_lo);
+            fb_fill_rect(c, nx, by, nw, 1, TONE_BLACK);
+            if (nw > 2) {
+                fb_fill_rect(c, nx + 1, by - 1, nw - 2, 1, rt->mech);
             }
+            fb_put_pixel(c, nx, by - 1, rt->mech_hi);
+            fb_put_pixel(c, nx + nw - 1, by - 1, rt->mech_lo);
+#ifndef PBL_BW
+            if (is_large && h >= 8 && nw > 2) {
+                fb_fill_rect(c, nx + 1, by - 2, nw - 2, 1, rt->mech_lo);
+            }
+#endif
         }
-        // Tiny side retaining clip teeth just above bottom chamfer (Hour blocks)
+#ifndef PBL_BW
         if (is_large && h >= ch_bot + 10) {
-            fb_fill_rect(fb_data, stride, x + 1, by - ch_bot - 3, 2, 2, rt->mech);
-            fb_fill_rect(fb_data, stride, x + w - 3, by - ch_bot - 3, 2, 2, rt->mech_lo);
+            fb_fill_rect(c, x + 1, by - ch_bot - 3, 2, 2, rt->mech);
+            fb_fill_rect(c, x + w - 3, by - ch_bot - 3, 2, 2, rt->mech_lo);
         }
+#endif
     }
 }
 
-static void draw_cube_flip_tile(uint8_t *fb_data, int stride,
-                                const ResolvedTheme *rt,
+static void draw_cube_flip_tile(const FbCanvas *c, const ResolvedTheme *rt,
                                 const GlyphAtlas *atlas,
                                 const InkRamp ink_tiers[3],
                                 uint8_t old_glyph, uint8_t new_glyph,
                                 int tx, int ty, int tw, int th,
                                 int pad_x, int pad_y,
                                 int anim_p, int shaft_y) {
-    bool is_large = (tw >= 40);
-    int ch = is_large ? 4 : 2;
+    bool is_large = (tw >= HOUR_W - 2);
+    int ch = is_large ? HOUR_CH : DATE_CH;
 
     if (anim_p >= 1000 || old_glyph == new_glyph) {
-        fb_fill_chamfer_rect(fb_data, stride, tx + 2, ty + 2, tw, th, ch, ch, GColorBlackARGB8);
-        draw_chamfer_washi_rect(fb_data, stride, rt, tx, ty, tw, th, ch, ch, 0);
-        draw_cartridge_frame(fb_data, stride, rt, tx, ty, tw, th, ch, ch, is_large, true, true);
+        int sh = is_large ? 2 : 1;
+        fb_fill_chamfer_rect(c, tx + sh, ty + sh, tw, th, ch, ch, TONE_BLACK);
+        draw_chamfer_washi_rect(c, rt, tx, ty, tw, th, ch, ch, 0);
+        draw_cartridge_frame(c, rt, tx, ty, tw, th, ch, ch, is_large, true, true);
 
-        blit_glyph_2bit(fb_data, stride, atlas, new_glyph,
-                        tx + pad_x, ty + pad_y, atlas->height,
-                        tx + 2, ty + 2, tx + tw - 2, ty + th - 2,
-                        &ink_tiers[0], false);
+        blit_glyph(c, atlas, new_glyph,
+                   tx + pad_x, ty + pad_y, atlas->height,
+                   tx + 1, ty + 1, tx + tw - 1, ty + th - 1,
+                   &ink_tiers[0], false);
 
-        fb_fill_rect(fb_data, stride, tx, shaft_y - 1, 2, 3, rt->mech);
-        fb_fill_rect(fb_data, stride, tx + tw - 2, shaft_y - 1, 2, 3, rt->mech);
+        fb_fill_rect(c, tx, shaft_y - 1, 2, 3, rt->mech);
+        fb_fill_rect(c, tx + tw - 2, shaft_y - 1, 2, 3, rt->mech);
         return;
     }
 
@@ -975,28 +1666,25 @@ static void draw_cube_flip_tile(uint8_t *fb_data, int stride,
     int flip_p = 0;
     compute_retract_flip_phase(anim_p, 200, &retract_p, &flip_p);
 
-    // 1. Retracted footprint (shrinks inward so 45-deg diagonal clears neighbors,
-    //    leaving underlying brushed chassis, drive axle, and complete spinning gears intact)
-    int max_ix = is_large ? 4 : 2;
-    int max_iy = (th >= 50) ? 5 : 3;
+    int max_ix = is_large ? HOUR_RETRACT_X : DATE_RETRACT_X;
+    int max_iy = is_large ? HOUR_RETRACT_Y : DATE_RETRACT_Y;
     int ix = (max_ix * retract_p + 500) / 1000;
     int iy = (max_iy * retract_p + 500) / 1000;
     int rx = tx + ix;
     int ry = ty + iy;
     int rw = tw - 2 * ix;
     int rh = th - 2 * iy;
-    int rch = is_large ? ((retract_p >= 500) ? 3 : 4) : 2;
+    int rch = is_large ? ((retract_p >= 500 && ch > 2) ? (ch - 1) : ch) : ch;
 
-    // 2. 90-degree cube rotation while retracted
     int eased = ease_out_cubic(flip_p);
     int32_t angle = (eased * (TRIG_MAX_ANGLE / 4)) / 1000;
-    int32_t c = cos_lookup(angle);
-    int32_t s = sin_lookup(angle);
+    int32_t cs = cos_lookup(angle);
+    int32_t sn = sin_lookup(angle);
 
-    int h_a = (rh * c) / TRIG_MAX_RATIO;
-    int h_b = (rh * s) / TRIG_MAX_RATIO;
+    int h_a = (rh * cs) / TRIG_MAX_RATIO;
+    int h_b = (rh * sn) / TRIG_MAX_RATIO;
     int total_h = h_a + h_b;
-    int max_rot_h = rh + ((th >= 50) ? 4 : 3);
+    int max_rot_h = rh + (is_large ? 4 : 3);
     if (total_h > max_rot_h) {
         h_a = (h_a * max_rot_h) / total_h;
         h_b = max_rot_h - h_a;
@@ -1007,18 +1695,16 @@ static void draw_cube_flip_tile(uint8_t *fb_data, int stride,
     int y_top = cy - total_h / 2;
     int y_seam = y_top + h_a;
 
-    // Chamfered 1px dark rim around the retracted cube + fading chamfered drop shadow
     int sh_off = (2 * (1000 - retract_p) + 500) / 1000;
     if (sh_off > 0) {
-        fb_fill_chamfer_rect(fb_data, stride, rx + sh_off, y_top + sh_off, rw, total_h,
-                             rch, rch, GColorBlackARGB8);
+        fb_fill_chamfer_rect(c, rx + sh_off, y_top + sh_off, rw, total_h,
+                             rch, rch, TONE_BLACK);
     }
     if (retract_p > 0) {
-        fb_fill_chamfer_rect(fb_data, stride, rx - 1, y_top - 1, rw + 2, total_h + 2,
-                             rch + 1, rch + 1, GColorBlackARGB8);
+        fb_fill_chamfer_rect(c, rx - 1, y_top - 1, rw + 2, total_h + 2,
+                             rch + 1, rch + 1, TONE_BLACK);
     }
 
-    // Ambient occlusion: dim 1 tier while deep inside the recessed chassis pocket
     int depth_bias = (retract_p >= 600) ? 1 : 0;
     int tier_a = ((h_a * 3 > rh * 2) ? 0 : (h_a * 3 > rh ? 1 : 2)) + depth_bias;
     int tier_b = ((h_b * 3 > rh * 2) ? 0 : (h_b * 3 > rh ? 1 : 2)) + depth_bias;
@@ -1035,57 +1721,55 @@ static void draw_cube_flip_tile(uint8_t *fb_data, int stride,
     if (h_a > 1) {
         int ch_a_top = (h_a > rch + 2) ? rch : 0;
         int ch_a_bot = (flat && h_a > rch + 2) ? rch : 0;
-        draw_chamfer_washi_rect(fb_data, stride, rt, rx, y_top, rw, h_a, ch_a_top, ch_a_bot, tier_a);
-        draw_cartridge_frame(fb_data, stride, rt, rx, y_top, rw, h_a, ch_a_top, ch_a_bot,
+        draw_chamfer_washi_rect(c, rt, rx, y_top, rw, h_a, ch_a_top, ch_a_bot, tier_a);
+        draw_cartridge_frame(c, rt, rx, y_top, rw, h_a, ch_a_top, ch_a_bot,
                              is_large, ch_a_top > 0, flat && ch_a_bot > 0);
 
         int gh_a = (base_gh * h_a) / rh;
         int gy_a = y_top + (base_py * h_a) / rh;
-        blit_glyph_2bit_scaled(fb_data, stride, atlas, old_glyph,
-                               gx, gy_a, gw_scaled, gh_a,
-                               rx + 2, y_top + 1, rx + rw - 2, y_seam,
-                               &ink_tiers[tier_a], false);
+        blit_glyph_scaled(c, atlas, old_glyph,
+                          gx, gy_a, gw_scaled, gh_a,
+                          rx + 1, y_top + 1, rx + rw - 1, y_seam,
+                          &ink_tiers[tier_a], false);
     }
 
     if (h_b > 1) {
         int ch_b_top = (flat && h_b > rch + 2) ? rch : 0;
         int ch_b_bot = (h_b > rch + 2) ? rch : 0;
-        draw_chamfer_washi_rect(fb_data, stride, rt, rx, y_seam, rw, h_b, ch_b_top, ch_b_bot, tier_b);
-        draw_cartridge_frame(fb_data, stride, rt, rx, y_seam, rw, h_b, ch_b_top, ch_b_bot,
+        draw_chamfer_washi_rect(c, rt, rx, y_seam, rw, h_b, ch_b_top, ch_b_bot, tier_b);
+        draw_cartridge_frame(c, rt, rx, y_seam, rw, h_b, ch_b_top, ch_b_bot,
                              is_large, flat && ch_b_top > 0, ch_b_bot > 0);
 
         int gh_b = (base_gh * h_b) / rh;
         int gy_b = y_seam + (base_py * h_b) / rh;
-        blit_glyph_2bit_scaled(fb_data, stride, atlas, new_glyph,
-                               gx, gy_b, gw_scaled, gh_b,
-                               rx + 2, y_seam, rx + rw - 2, y_seam + h_b - 1,
-                               &ink_tiers[tier_b], false);
+        blit_glyph_scaled(c, atlas, new_glyph,
+                          gx, gy_b, gw_scaled, gh_b,
+                          rx + 1, y_seam, rx + rw - 1, y_seam + h_b - 1,
+                          &ink_tiers[tier_b], false);
     }
 
     if (!flat) {
-        // Metallic 90-degree carrier corner ridge separating the two cartridge faces
-        fb_fill_rect(fb_data, stride, rx, y_seam, rw, 1, GColorBlackARGB8);
+        fb_fill_rect(c, rx, y_seam, rw, 1, TONE_BLACK);
         if (y_seam > y_top + 1) {
-            fb_fill_rect(fb_data, stride, rx + 1, y_seam - 1, rw - 2, 1, rt->mech_lo);
+            fb_fill_rect(c, rx + 1, y_seam - 1, rw - 2, 1, rt->mech_lo);
         }
     } else {
-        fb_fill_rect(fb_data, stride, rx, shaft_y - 1, 2, 3, rt->mech);
-        fb_fill_rect(fb_data, stride, rx + rw - 2, shaft_y - 1, 2, 3, rt->mech);
+        fb_fill_rect(c, rx, shaft_y - 1, 2, 3, rt->mech);
+        fb_fill_rect(c, rx + rw - 2, shaft_y - 1, 2, 3, rt->mech);
     }
 }
 
 // ==================== Top-Left Hour Flip Blocks ====================
 
-static void draw_hour_section(uint8_t *fb_data, int stride,
+static void draw_hour_section(const FbCanvas *c,
                               const WatchDisplayState *state,
                               const ResolvedTheme *rt) {
     for (int i = 0; i < 3; i++) {
-        int tx = 6 + i * 49;
-        int ty = 8;
-        draw_cube_flip_tile(fb_data, stride, rt, &s_hour_atlas, rt->hour_ink,
+        int tx = HOUR_X0 + i * HOUR_PITCH;
+        draw_cube_flip_tile(c, rt, &s_hour_atlas, rt->hour_ink,
                             state->prev_hour[i], state->hour[i],
-                            tx, ty, 46, 62, 1, 7,
-                            state->hour_anim_p, 39);
+                            tx, HOUR_Y, HOUR_W, HOUR_H, HOUR_PAD_X, HOUR_PAD_Y,
+                            state->hour_anim_p, HOUR_SHAFT_Y);
     }
 }
 
@@ -1094,15 +1778,12 @@ static void draw_hour_section(uint8_t *fb_data, int stride,
 static const uint8_t WEEK_TRACK_ZH_LOWER[7] = {
     WEEK_RI, WEEK_L1, WEEK_L2, WEEK_L3, WEEK_L4, WEEK_L5, WEEK_L6
 };
-
 static const uint8_t WEEK_TRACK_ZH_UPPER[7] = {
     WEEK_RI, WEEK_U1, WEEK_U2, WEEK_U3, WEEK_U4, WEEK_U5, WEEK_U6
 };
-
 static const uint8_t WEEK_TRACK_ZH_UPPER_JP[7] = {
     WEEK_RI, WEEK_J1, WEEK_J2, WEEK_J3, WEEK_U4, WEEK_U5, WEEK_U6
 };
-
 static const uint8_t WEEK_TRACK_JP[7] = {
     WEEK_RI, WEEK_YUE, WEEK_HUO, WEEK_SHUI, WEEK_MU, WEEK_JIN, WEEK_TU
 };
@@ -1131,63 +1812,73 @@ int render_week_belt_steps(uint8_t prev_day_glyph, uint8_t curr_day_glyph,
     return (idx_curr - idx_prev + 7) % 7;
 }
 
-static void draw_weekday_tread(uint8_t *fb_data, int stride,
+static void draw_weekday_tread(const FbCanvas *c,
                                const WatchDisplayState *state,
                                const ResolvedTheme *rt) {
     const uint8_t ws = state->weekday_style;
     const bool jp = (ws == WEEKDAY_STYLE_JP);
     const bool jd = state->jp_daiji;
     const uint8_t *track = get_week_track(ws, jd);
-    const int belt_x0 = 161;
-    const int belt_x1 = 193;
-    const int belt_y0 = 9;
-    const int belt_y1 = 69;
-    const int win_y0 = jp ? 23 : 15;
-    const int win_y1 = jp ? 55 : 63;
-    const int glyph_x = 166;
-    const int week_pitch = jp ? 32 : 48;
+    const int belt_x0 = WEEK_X0;
+    const int belt_x1 = WEEK_X1;
+    const int belt_y0 = WEEK_Y0;
+    const int belt_y1 = WEEK_Y1;
+    const int win_y0 = jp ? WEEK_JP_WIN_Y0 : WEEK_ZH_WIN_Y0;
+    const int win_y1 = jp ? WEEK_JP_WIN_Y1 : WEEK_ZH_WIN_Y1;
+    const int glyph_x = WEEK_GLYPH_X;
+    const int week_pitch = jp ? WEEK_JP_PITCH : WEEK_ZH_PITCH;
+    const int clip_pad = (WEEK_X1 - WEEK_X0 <= 26) ? 2 : 3;
 
-    fb_fill_rect(fb_data, stride, belt_x0 + 2, belt_y0, belt_x1 - belt_x0, belt_y1 - belt_y0, GColorBlackARGB8);
+    fb_fill_rect(c, belt_x0 + 2, belt_y0, belt_x1 - belt_x0, belt_y1 - belt_y0, TONE_BLACK);
+    draw_washi_rect(c, rt, belt_x0, belt_y0, belt_x1 - belt_x0, belt_y1 - belt_y0, 0);
 
-    draw_washi_rect(fb_data, stride, rt, belt_x0, belt_y0, belt_x1 - belt_x0, belt_y1 - belt_y0, 0);
-
-    // Top & bottom roller-curvature roll-off shadows (6px smooth dithered gradient)
+    // Top & bottom roller-curvature roll-off shadows
     uint8_t p0 = rt->paper[0];
     uint8_t p1 = rt->paper[1];
     uint8_t p2 = rt->paper[2];
-    for (int edge = 0; edge < 6; edge++) {
+    for (int edge = 0; edge < WEEK_SHADOW_PX; edge++) {
         int ys[2] = { belt_y0 + edge, belt_y1 - 1 - edge };
         for (int s = 0; s < 2; s++) {
             int py = ys[s];
-            uint8_t *row = fb_data + py * stride;
+            int rx0 = belt_x0, rx1 = belt_x1;
+            uint8_t *row;
+            if (!fb_clip_row_x(c, py, &rx0, &rx1, &row)) continue;
+#ifdef PBL_BW
+            uint8_t sh_t = (edge <= 1) ? p2 : p1;
+            fb_fill_span(c, py, rx0, rx1, sh_t);
+#else
             if (edge <= 1) {
-                memset(row + belt_x0, p2, (size_t)(belt_x1 - belt_x0));
+                memset(row + rx0, p2, (size_t)(rx1 - rx0));
             } else if (edge == 2) {
-                for (int px = belt_x0; px < belt_x1; px++) {
+                for (int px = rx0; px < rx1; px++) {
                     row[px] = ((px ^ py) & 1) ? p2 : p1;
                 }
             } else if (edge <= 4) {
-                memset(row + belt_x0, p1, (size_t)(belt_x1 - belt_x0));
+                memset(row + rx0, p1, (size_t)(rx1 - rx0));
             } else {
-                for (int px = belt_x0; px < belt_x1; px++) {
+                for (int px = rx0; px < rx1; px++) {
                     row[px] = ((px ^ py) & 1) ? p1 : p0;
                 }
             }
+#endif
         }
     }
+    (void)p0;
 
-    fb_fill_rect(fb_data, stride, belt_x0 - 1, belt_y0, 1, belt_y1 - belt_y0, rt->mech);
-    fb_fill_rect(fb_data, stride, belt_x1, belt_y0, 1, belt_y1 - belt_y0, rt->mech);
+    fb_fill_rect(c, belt_x0 - 1, belt_y0, 1, belt_y1 - belt_y0, rt->mech);
+    fb_fill_rect(c, belt_x1, belt_y0, 1, belt_y1 - belt_y0, rt->mech);
 
     int steps = render_week_belt_steps(state->prev_week[1], state->week[1], ws, jd);
     int offset_y = calc_unidir_offset(steps, week_pitch, state->week_anim_p);
 
     for (int py = belt_y0; py < belt_y1; py++) {
         if (((py - belt_y0 - offset_y) & 7) < 2) {
-            fb_put_pixel(fb_data, stride, belt_x0 + 1, py, rt->chassis_bg);
-            fb_put_pixel(fb_data, stride, belt_x0 + 2, py, rt->chassis_bg);
-            fb_put_pixel(fb_data, stride, belt_x1 - 3, py, rt->chassis_bg);
-            fb_put_pixel(fb_data, stride, belt_x1 - 2, py, rt->chassis_bg);
+            fb_put_pixel(c, belt_x0 + 1, py, rt->chassis_bg);
+            fb_put_pixel(c, belt_x1 - 2, py, rt->chassis_bg);
+#ifndef PBL_BW
+            fb_put_pixel(c, belt_x0 + 2, py, rt->chassis_bg);
+            fb_put_pixel(c, belt_x1 - 3, py, rt->chassis_bg);
+#endif
         }
     }
 
@@ -1204,73 +1895,74 @@ static void draw_weekday_tread(uint8_t *fb_data, int stride,
         if (jp) {
             glyph_count = 1;
             glyphs[0] = track[seq_idx];
-            cys[0] = 39 + base_y;
+            cys[0] = WEEK_JP_CY + base_y;
         } else {
             glyph_count = 2;
             glyphs[0] = WEEK_ZHOU;
             glyphs[1] = track[seq_idx];
-            cys[0] = 27 + base_y;
-            cys[1] = 51 + base_y;
+            cys[0] = WEEK_ZH_CY0 + base_y;
+            cys[1] = WEEK_ZH_CY1 + base_y;
         }
+
+        int sh_deep = (WEEK_SHADOW_PX >= 6) ? 2 : 1;
+        int sh_mid  = WEEK_SHADOW_PX;
 
         for (int g = 0; g < glyph_count; g++) {
             int gy = cys[g] - WEEK_GLYPH_H / 2;
             if (gy + WEEK_GLYPH_H <= belt_y0 || gy >= belt_y1) continue;
-            // Top roller shadow zone: deep (belt_y0..+2) + mid (+2..+6)
-            blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
-                            glyph_x, gy, WEEK_GLYPH_H,
-                            belt_x0 + 3, belt_y0, belt_x1 - 3, belt_y0 + 2,
-                            &rt->tread_dim_shadow_ink[1], true);
-            blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
-                            glyph_x, gy, WEEK_GLYPH_H,
-                            belt_x0 + 3, belt_y0 + 2, belt_x1 - 3, belt_y0 + 6,
-                            &rt->tread_dim_shadow_ink[0], true);
-            // Non-shadow dimmed zone above reading window (JP mode)
-            if (win_y0 > belt_y0 + 6) {
-                blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
-                                glyph_x, gy, WEEK_GLYPH_H,
-                                belt_x0 + 3, belt_y0 + 6, belt_x1 - 3, win_y0,
-                                &rt->tread_dim_ink, true);
+            // Top roller shadow zone
+            blit_glyph(c, &s_week_atlas, glyphs[g], glyph_x, gy, WEEK_GLYPH_H,
+                       belt_x0 + clip_pad, belt_y0, belt_x1 - clip_pad, belt_y0 + sh_deep,
+                       &rt->tread_dim_shadow_ink[1], true);
+            blit_glyph(c, &s_week_atlas, glyphs[g], glyph_x, gy, WEEK_GLYPH_H,
+                       belt_x0 + clip_pad, belt_y0 + sh_deep, belt_x1 - clip_pad, belt_y0 + sh_mid,
+                       &rt->tread_dim_shadow_ink[0], true);
+            if (win_y0 > belt_y0 + sh_mid) {
+                blit_glyph(c, &s_week_atlas, glyphs[g], glyph_x, gy, WEEK_GLYPH_H,
+                           belt_x0 + clip_pad, belt_y0 + sh_mid, belt_x1 - clip_pad, win_y0,
+                           &rt->tread_dim_ink, true);
             }
             // Center active reading window
-            blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
-                            glyph_x, gy, WEEK_GLYPH_H,
-                            belt_x0 + 3, win_y0, belt_x1 - 3, win_y1,
-                            &rt->date_ink[0], false);
-            // Non-shadow dimmed zone below reading window (JP mode)
-            if (belt_y1 - 6 > win_y1) {
-                blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
-                                glyph_x, gy, WEEK_GLYPH_H,
-                                belt_x0 + 3, win_y1, belt_x1 - 3, belt_y1 - 6,
-                                &rt->tread_dim_ink, true);
+            blit_glyph(c, &s_week_atlas, glyphs[g], glyph_x, gy, WEEK_GLYPH_H,
+                       belt_x0 + clip_pad, win_y0, belt_x1 - clip_pad, win_y1,
+                       &rt->date_ink[0], false);
+            // Bottom dimmed & roller shadow zone
+            if (belt_y1 - sh_mid > win_y1) {
+                blit_glyph(c, &s_week_atlas, glyphs[g], glyph_x, gy, WEEK_GLYPH_H,
+                           belt_x0 + clip_pad, win_y1, belt_x1 - clip_pad, belt_y1 - sh_mid,
+                           &rt->tread_dim_ink, true);
             }
-            // Bottom roller shadow zone: mid (belt_y1-6..belt_y1-2) + deep (belt_y1-2..belt_y1)
-            blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
-                            glyph_x, gy, WEEK_GLYPH_H,
-                            belt_x0 + 3, belt_y1 - 6, belt_x1 - 3, belt_y1 - 2,
-                            &rt->tread_dim_shadow_ink[0], true);
-            blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
-                            glyph_x, gy, WEEK_GLYPH_H,
-                            belt_x0 + 3, belt_y1 - 2, belt_x1 - 3, belt_y1,
-                            &rt->tread_dim_shadow_ink[1], true);
+            blit_glyph(c, &s_week_atlas, glyphs[g], glyph_x, gy, WEEK_GLYPH_H,
+                       belt_x0 + clip_pad, belt_y1 - sh_mid, belt_x1 - clip_pad, belt_y1 - sh_deep,
+                       &rt->tread_dim_shadow_ink[0], true);
+            blit_glyph(c, &s_week_atlas, glyphs[g], glyph_x, gy, WEEK_GLYPH_H,
+                       belt_x0 + clip_pad, belt_y1 - sh_deep, belt_x1 - clip_pad, belt_y1,
+                       &rt->tread_dim_shadow_ink[1], true);
         }
 
-        int sep_y = (jp ? 23 : 15) + base_y;
+        int sep_y = (jp ? WEEK_JP_WIN_Y0 : WEEK_ZH_WIN_Y0) + base_y;
         if (sep_y >= belt_y0 && sep_y < belt_y1) {
-            fb_fill_rect(fb_data, stride, 173, sep_y, 8, 1, rt->date_ink[0].dim);
+            fb_fill_rect(c, WEEK_SEP_X, sep_y, WEEK_SEP_W, 1, rt->date_ink[0].dim);
         }
     }
 
-    draw_cylindrical_roller(fb_data, stride, rt, belt_x0 - 1, 6, (belt_x1 - belt_x0) + 2, 3);
-    draw_cylindrical_roller(fb_data, stride, rt, belt_x0 - 1, 69, (belt_x1 - belt_x0) + 2, 3);
+    draw_cylindrical_roller(c, rt, belt_x0 - 1, WEEK_ROLLER_TOP_Y, (belt_x1 - belt_x0) + 2, WEEK_ROLLER_H);
+    draw_cylindrical_roller(c, rt, belt_x0 - 1, WEEK_ROLLER_BOT_Y, (belt_x1 - belt_x0) + 2, WEEK_ROLLER_H);
 
     int ptr_ys[2] = { win_y0, win_y1 };
     for (int i = 0; i < 2; i++) {
         int py = ptr_ys[i];
-        fb_fill_rect(fb_data, stride, belt_x0 - 3, py - 1, 2, 3, rt->accent);
-        fb_put_pixel(fb_data, stride, belt_x0 - 1, py, rt->accent);
-        fb_fill_rect(fb_data, stride, belt_x1 + 2, py - 1, 2, 3, rt->accent);
-        fb_put_pixel(fb_data, stride, belt_x1 + 1, py, rt->accent);
+#ifdef PBL_BW
+        fb_fill_rect(c, belt_x0 - 3, py - 1, 3, 3, TONE_WHITE);
+        fb_put_pixel(c, belt_x0 - 1, py, TONE_BLACK);
+        fb_fill_rect(c, belt_x1 + 1, py - 1, 3, 3, TONE_WHITE);
+        fb_put_pixel(c, belt_x1 + 1, py, TONE_BLACK);
+#else
+        fb_fill_rect(c, belt_x0 - 3, py - 1, 2, 3, rt->accent);
+        fb_put_pixel(c, belt_x0 - 1, py, rt->accent);
+        fb_fill_rect(c, belt_x1 + 2, py - 1, 2, 3, rt->accent);
+        fb_put_pixel(c, belt_x1 + 1, py, rt->accent);
+#endif
     }
 }
 
@@ -1393,34 +2085,29 @@ static inline int belt_s_coord(int dx, int dy, int sin_fp) {
     return (dx * sin_fp + dy * MIN_COS_FP + 512) >> 10;
 }
 
-static inline int belt_d_coord(int dx, int dy, int sin_fp) {
-    return (dx * MIN_COS_FP - dy * sin_fp + 512) >> 10;
-}
-
-static void draw_slanted_roller(uint8_t *fb_data, int stride,
-                                const ResolvedTheme *rt, int sin_fp,
+static void draw_slanted_roller(const FbCanvas *c, const ResolvedTheme *rt, int sin_fp,
                                 int belt_cx, int s_start) {
     int s_mid = s_start + (MIN_ROLLER_THICK / 2);
     int rcx = belt_cx + (s_mid * sin_fp) / 1024;
     int rcy = MIN_BELT_CY + (s_mid * MIN_COS_FP) / 1024;
 
-    int y0 = rcy - 8;
-    int y1 = rcy + 8;
-    int x0 = rcx - 25;
-    int x1 = rcx + 25;
+    int y0 = rcy - MIN_ROLLER_SCAN_Y;
+    int y1 = rcy + MIN_ROLLER_SCAN_Y;
     if (y0 < 0) y0 = 0;
     if (y1 >= SCREEN_H) y1 = SCREEN_H - 1;
-    if (x0 < 0) x0 = 0;
-    if (x1 >= SCREEN_W) x1 = SCREEN_W - 1;
 
     for (int py = y0; py <= y1; py++) {
         int dy = py - MIN_BELT_CY;
-        uint8_t *fb_row = fb_data + py * stride;
+        int x0 = rcx - MIN_ROLLER_SCAN_X;
+        int x1 = rcx + MIN_ROLLER_SCAN_X + 1;
+        uint8_t *fb_row;
+        if (!fb_clip_row_x(c, py, &x0, &x1, &fb_row)) continue;
+
         int dx0 = x0 - belt_cx;
         int s_acc = dx0 * sin_fp + dy * MIN_COS_FP + 512;
         int d_acc = dx0 * MIN_COS_FP - dy * sin_fp + 512;
 
-        for (int px = x0; px <= x1; px++, s_acc += sin_fp, d_acc += MIN_COS_FP) {
+        for (int px = x0; px < x1; px++, s_acc += sin_fp, d_acc += MIN_COS_FP) {
             int rs = (s_acc >> 10) - s_start;
             if (rs < 0 || rs >= MIN_ROLLER_THICK) continue;
 
@@ -1428,24 +2115,26 @@ static void draw_slanted_roller(uint8_t *fb_data, int stride,
             int abs_d = d_perp < 0 ? -d_perp : d_perp;
 
             if (abs_d <= MIN_EDGE_W) {
+                uint8_t col;
                 if (abs_d == MIN_EDGE_W - 1 || abs_d == MIN_EDGE_W - 2) {
-                    fb_row[px] = rt->mech;
+                    col = rt->mech;
                 } else if (rs == 0) {
-                    fb_row[px] = rt->mech_hi;
+                    col = rt->mech_hi;
                 } else if (rs == MIN_ROLLER_THICK - 1) {
-                    fb_row[px] = rt->mech_lo;
+                    col = rt->mech_lo;
                 } else {
-                    fb_row[px] = rt->mech;
+                    col = rt->mech;
                 }
-            } else if (rs == 1 && (abs_d == MIN_EDGE_W + 1 || abs_d == MIN_EDGE_W + 2)) {
-                fb_row[px] = rt->mech_hi;
+                fb_put_pixel_row(fb_row, px, py, col);
+            } else if (rs == (MIN_ROLLER_THICK > 2 ? 1 : 0) &&
+                       (abs_d == MIN_EDGE_W + 1 || abs_d == MIN_EDGE_W + 2)) {
+                fb_put_pixel_row(fb_row, px, py, rt->mech_hi);
             }
         }
     }
 }
 
-static void blit_slanted_belt_glyph(uint8_t *fb_data, int stride,
-                                    const ResolvedTheme *rt, int sin_fp,
+static void blit_slanted_belt_glyph(const FbCanvas *c, const ResolvedTheme *rt, int sin_fp,
                                     int belt_cx, uint8_t glyph_id, int s_pos) {
     if (glyph_id == GLYPH_NONE || glyph_id >= s_min_atlas.count || !s_min_atlas.data) return;
 
@@ -1457,16 +2146,19 @@ static void blit_slanted_belt_glyph(uint8_t *fb_data, int stride,
 
     int y0 = dst_y < 0 ? 0 : dst_y;
     int y1 = (dst_y + MIN_GLYPH_H) > SCREEN_H ? SCREEN_H : (dst_y + MIN_GLYPH_H);
-    int x0 = dst_x < 0 ? 0 : dst_x;
-    int x1 = (dst_x + MIN_GLYPH_W) > SCREEN_W ? SCREEN_W : (dst_x + MIN_GLYPH_W);
-    if (x0 >= x1 || y0 >= y1) return;
+    int bx0 = dst_x < 0 ? 0 : dst_x;
+    int bx1 = (dst_x + MIN_GLYPH_W) > SCREEN_W ? SCREEN_W : (dst_x + MIN_GLYPH_W);
+    if (bx0 >= bx1 || y0 >= y1) return;
 
     const uint8_t *gdata = s_min_atlas.data + (size_t)glyph_id * s_min_atlas.glyph_bytes;
 
     for (int py = y0; py < y1; py++) {
+        int x0 = bx0, x1 = bx1;
+        uint8_t *fb_row;
+        if (!fb_clip_row_x(c, py, &x0, &x1, &fb_row)) continue;
+
         int sy = py - dst_y;
         const uint8_t *grow = gdata + sy * MIN_GLYPH_STRIDE;
-        uint8_t *fb_row = fb_data + py * stride;
         int dy = py - MIN_BELT_CY;
         bool in_aperture = (py >= MIN_AP_Y0 && py < MIN_AP_Y1);
         int dx0 = x0 - belt_cx;
@@ -1475,57 +2167,67 @@ static void blit_slanted_belt_glyph(uint8_t *fb_data, int stride,
 
         for (int px = x0; px < x1; px++, s_acc += sin_fp, d_acc += MIN_COS_FP) {
             int sx = px - dst_x;
-            uint8_t level = (grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03;
+            uint8_t level = read_glyph_level(grow, sx);
             if (level == 0) continue;
 
             int d_perp = d_acc >> 10;
-            if (d_perp < -16 || d_perp > 16) continue;
+            if (d_perp < -MIN_GLYPH_CLIP_D || d_perp > MIN_GLYPH_CLIP_D) continue;
 
             int s_pix = s_acc >> 10;
             int abs_s = s_pix < 0 ? -s_pix : s_pix;
             if (abs_s > MIN_HALF_L) continue;
 
             if (in_aperture) {
-                fb_row[px] = rt->min_ink.aa[level];
+                fb_put_pixel_row(fb_row, px, py, rt->min_ink.aa[level]);
             } else {
                 int edge_dist = MIN_HALF_L - abs_s;
                 const InkRamp *ramp = (edge_dist <= 1) ? &rt->tread_dim_shadow_ink[1]
                                     : (edge_dist <= 5) ? &rt->tread_dim_shadow_ink[0]
                                                        : &rt->tread_dim_ink;
-                uint8_t c = ramp->aa[level];
-                if (c != ramp->aa[0]) {
-                    fb_row[px] = c;
+                uint8_t col = ramp->aa[level];
+                if (col != ramp->aa[0]) {
+                    fb_put_pixel_row(fb_row, px, py, col);
                 }
             }
         }
     }
 }
 
-static void draw_roller_bearing(uint8_t *fb_data, int stride,
-                                const ResolvedTheme *rt, int cx, int cy) {
+static void draw_roller_bearing(const FbCanvas *c, const ResolvedTheme *rt, int cx, int cy) {
+#ifdef PBL_BW
+    for (int dy = -3; dy <= 3; dy++) {
+        for (int dx = -3; dx <= 3; dx++) {
+            int d2 = dx * dx + dy * dy;
+            if (d2 > 10) continue;
+            uint8_t col = (d2 <= 1) ? TONE_WHITE : (d2 <= 4 ? TONE_BLACK : TONE_MID);
+            fb_put_pixel(c, cx + dx, cy + dy, col);
+        }
+    }
+#else
     for (int dy = -4; dy <= 4; dy++) {
         for (int dx = -4; dx <= 4; dx++) {
             int d2 = dx * dx + dy * dy;
             if (d2 > 18) continue;
-            uint8_t c;
+            uint8_t col;
             if (d2 <= 2) {
-                c = (d2 <= 1) ? rt->accent : rt->accent_dim;
+                col = (d2 <= 1) ? rt->accent : rt->accent_dim;
             } else if (d2 <= 5) {
-                c = GColorBlackARGB8;
+                col = GColorBlackARGB8;
             } else if (d2 <= 13) {
                 if (dx + dy < -1) {
-                    c = rt->mech_hi;
+                    col = rt->mech_hi;
                 } else if (dx + dy > 1) {
-                    c = rt->mech_lo;
+                    col = rt->mech_lo;
                 } else {
-                    c = rt->mech;
+                    col = rt->mech;
                 }
             } else {
-                c = GColorBlackARGB8;
+                col = GColorBlackARGB8;
             }
-            fb_put_pixel(fb_data, stride, cx + dx, cy + dy, c);
+            fb_put_pixel(c, cx + dx, cy + dy, col);
         }
     }
+#endif
 }
 
 static void get_plaque_faces(bool min_zheng_ban, bool min_ke, uint8_t faces[4]) {
@@ -1601,9 +2303,9 @@ static void init_prism_face(PrismFaceSpec *f, const ResolvedTheme *rt,
     if (tier > 2) tier = 2;
     f->tier = tier;
     f->base = (f->tier == 0) ? rt->plaque_base : ((f->tier == 1) ? rt->plaque_mid : rt->plaque_lo);
-    f->mid  = (f->tier == 0) ? rt->plaque_mid  : ((f->tier == 1) ? rt->plaque_lo  : GColorBlackARGB8);
+    f->mid  = (f->tier == 0) ? rt->plaque_mid  : ((f->tier == 1) ? rt->plaque_lo  : TONE_BLACK);
     f->hi   = (f->tier == 0) ? rt->plaque_hi   : ((f->tier == 1) ? rt->plaque_base : rt->plaque_mid);
-    f->lo   = (f->tier == 2) ? GColorBlackARGB8 : rt->plaque_lo;
+    f->lo   = (f->tier == 2) ? TONE_BLACK : rt->plaque_lo;
 
     int inset = (3 * f->width + full_w / 2) / full_w;
     if (inset < 2) inset = 2;
@@ -1619,8 +2321,7 @@ static void init_prism_face(PrismFaceSpec *f, const ResolvedTheme *rt,
     }
 }
 
-static void draw_slanted_plaque(uint8_t *fb_data, int stride,
-                                const ResolvedTheme *rt, int sin_fp,
+static void draw_slanted_plaque(const FbCanvas *c, const ResolvedTheme *rt, int sin_fp,
                                 int belt_cx, uint8_t prev_face, uint8_t curr_face,
                                 uint8_t settled_glyph, bool min_zheng_ban,
                                 bool min_ke, int anim_p) {
@@ -1633,16 +2334,14 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
     bool rolling = (anim_p < 1000 && steps > 0);
 
     if (!rolling) {
-        // 1. Raised 3D beveled metal plaque body + drop shadow + top/bottom pivot tabs
         for (int py = scan_y0; py < scan_y1; py++) {
             int dy = py - MIN_BELT_CY;
             int xc_est = belt_cx + (dy * sin_fp) / MIN_COS_FP;
-            int x0 = xc_est - 27;
-            int x1 = xc_est + 27;
-            if (x0 < 0) x0 = 0;
-            if (x1 > SCREEN_W) x1 = SCREEN_W;
+            int x0 = xc_est - MIN_PLAQUE_SCAN_X;
+            int x1 = xc_est + MIN_PLAQUE_SCAN_X;
+            uint8_t *fb_row;
+            if (!fb_clip_row_x(c, py, &x0, &x1, &fb_row)) continue;
 
-            uint8_t *fb_row = fb_data + py * stride;
             int dx0 = x0 - belt_cx;
             int s_acc = dx0 * sin_fp + dy * MIN_COS_FP + 512;
             int d_acc = dx0 * MIN_COS_FP - dy * sin_fp + 512;
@@ -1654,81 +2353,83 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
                 int abs_s = s_pix < 0 ? -s_pix : s_pix;
                 int abs_d = d_perp < 0 ? -d_perp : d_perp;
 
-                // Drop shadow below & right of raised plaque
                 if ((d_perp == MIN_PLAQUE_HALF_W + 1 || d_perp == MIN_PLAQUE_HALF_W + 2) &&
                     s_pix >= -MIN_PLAQUE_HALF_L + 2 && s_pix <= MIN_PLAQUE_HALF_L + 2) {
-                    fb_row[px] = GColorBlackARGB8;
+                    fb_put_pixel_row(fb_row, px, py, TONE_BLACK);
                     continue;
                 }
                 if ((s_pix == MIN_PLAQUE_HALF_L + 1 || s_pix == MIN_PLAQUE_HALF_L + 2) &&
                     d_perp >= -MIN_PLAQUE_HALF_W + 2 && d_perp <= MIN_PLAQUE_HALF_W + 2) {
-                    fb_row[px] = GColorBlackARGB8;
+                    fb_put_pixel_row(fb_row, px, py, TONE_BLACK);
                     continue;
                 }
 
                 if (abs_s > MIN_PLAQUE_HALF_L || abs_d > MIN_PLAQUE_HALF_W) continue;
 
-                // Outer dark outline
+                uint8_t col;
                 if (abs_s == MIN_PLAQUE_HALF_L || abs_d == MIN_PLAQUE_HALF_W) {
-                    fb_row[px] = GColorBlackARGB8;
-                }
-                // Thick raised 3D bevel (2px highlight top-left, 2px shadow bottom-right)
-                else if (s_pix <= -MIN_PLAQUE_HALF_L + 2 || d_perp <= -MIN_PLAQUE_HALF_W + 2) {
+                    col = TONE_BLACK;
+                } else if (s_pix <= -MIN_PLAQUE_HALF_L + 2 || d_perp <= -MIN_PLAQUE_HALF_W + 2) {
                     if (s_pix >= MIN_PLAQUE_HALF_L - 2 || d_perp >= MIN_PLAQUE_HALF_W - 2) {
-                        fb_row[px] = rt->plaque_mid;
+                        col = rt->plaque_mid;
                     } else if (s_pix == -MIN_PLAQUE_HALF_L + 1 || d_perp == -MIN_PLAQUE_HALF_W + 1) {
-                        fb_row[px] = rt->plaque_hi;
+                        col = rt->plaque_hi;
                     } else {
-                        fb_row[px] = rt->plaque_base;
+                        col = rt->plaque_base;
                     }
                 } else if (s_pix >= MIN_PLAQUE_HALF_L - 2 || d_perp >= MIN_PLAQUE_HALF_W - 2) {
-                    fb_row[px] = (s_pix == MIN_PLAQUE_HALF_L - 1 || d_perp == MIN_PLAQUE_HALF_W - 1)
+                    col = (s_pix == MIN_PLAQUE_HALF_L - 1 || d_perp == MIN_PLAQUE_HALF_W - 1)
                         ? rt->plaque_lo : rt->plaque_mid;
-                }
-                // Inner recessed bezel groove (machined metallic catch-light)
-                else if (abs_s == MIN_PLAQUE_HALF_L - 3 || abs_d == MIN_PLAQUE_HALF_W - 3) {
-                    fb_row[px] = (s_pix == -(MIN_PLAQUE_HALF_L - 3) || d_perp == -(MIN_PLAQUE_HALF_W - 3))
+                } else if (abs_s == MIN_PLAQUE_HALF_L - 3 || abs_d == MIN_PLAQUE_HALF_W - 3) {
+                    col = (s_pix == -(MIN_PLAQUE_HALF_L - 3) || d_perp == -(MIN_PLAQUE_HALF_W - 3))
                         ? rt->plaque_lo : rt->plaque_hi;
-                }
-                // Subtle darker brushed-metal nameplate surface derived from paper color
-                else {
+                } else {
+#ifdef PBL_BW
+                    (void)y_hash;
+                    col = rt->plaque_base; // Crisp clean white interior on 1-bit monochrome
+#else
                     uint32_t h = (uint32_t)(px * 73 + y_hash + (px ^ py) * 19);
                     if ((h & 63) == 0) {
-                        fb_row[px] = rt->plaque_lo;
+                        col = rt->plaque_lo;
                     } else if ((s_pix & 7) == 0 && (d_perp & 3) == 0) {
-                        fb_row[px] = rt->plaque_mid;
+                        col = rt->plaque_mid;
                     } else {
-                        fb_row[px] = rt->plaque_base;
+                        col = rt->plaque_base;
                     }
+#endif
                 }
+                fb_put_pixel_row(fb_row, px, py, col);
             }
         }
 
-        // 2. 4 corner screws/rivets
-        const int screw_s[2] = { -(MIN_PLAQUE_HALF_L - 7), (MIN_PLAQUE_HALF_L - 7) };
-        const int screw_d[2] = { -(MIN_PLAQUE_HALF_W - 6), (MIN_PLAQUE_HALF_W - 6) };
+        const int screw_s[2] = { -(MIN_PLAQUE_HALF_L - (MIN_SCREW_SMALL ? 5 : 7)),
+                                  (MIN_PLAQUE_HALF_L - (MIN_SCREW_SMALL ? 5 : 7)) };
+        const int screw_d[2] = { -(MIN_PLAQUE_HALF_W - (MIN_SCREW_SMALL ? 4 : 6)),
+                                  (MIN_PLAQUE_HALF_W - (MIN_SCREW_SMALL ? 4 : 6)) };
         for (int si = 0; si < 2; si++) {
             for (int di = 0; di < 2; di++) {
                 int rx = belt_cx + (screw_s[si] * sin_fp + screw_d[di] * MIN_COS_FP) / 1024;
                 int ry = MIN_BELT_CY + (screw_s[si] * MIN_COS_FP - screw_d[di] * sin_fp) / 1024;
-                draw_screw(fb_data, stride, rt, rx, ry);
+                draw_screw(c, rt, rx, ry);
             }
         }
 
-        // 3. Settled glyph ("分" / "整" / "半" / "刻") centered on the metallic plaque
         if (s_min_atlas.data && settled_glyph != GLYPH_NONE && settled_glyph < s_min_atlas.count) {
             int dst_x = belt_cx - MIN_GLYPH_W / 2;
             int dst_y = MIN_BELT_CY - MIN_GLYPH_H / 2;
             int y0 = dst_y < 0 ? 0 : dst_y;
             int y1 = (dst_y + MIN_GLYPH_H) > SCREEN_H ? SCREEN_H : (dst_y + MIN_GLYPH_H);
-            int x0 = dst_x < 0 ? 0 : dst_x;
-            int x1 = (dst_x + MIN_GLYPH_W) > SCREEN_W ? SCREEN_W : (dst_x + MIN_GLYPH_W);
+            int bx0 = dst_x < 0 ? 0 : dst_x;
+            int bx1 = (dst_x + MIN_GLYPH_W) > SCREEN_W ? SCREEN_W : (dst_x + MIN_GLYPH_W);
             const uint8_t *gdata = s_min_atlas.data + (size_t)settled_glyph * s_min_atlas.glyph_bytes;
 
             for (int py = y0; py < y1; py++) {
+                int x0 = bx0, x1 = bx1;
+                uint8_t *fb_row;
+                if (!fb_clip_row_x(c, py, &x0, &x1, &fb_row)) continue;
+
                 int sy = py - dst_y;
                 const uint8_t *grow = gdata + sy * MIN_GLYPH_STRIDE;
-                uint8_t *fb_row = fb_data + py * stride;
                 int dy = py - MIN_BELT_CY;
                 int dx0 = x0 - belt_cx;
                 int s_acc = dx0 * sin_fp + dy * MIN_COS_FP + 512;
@@ -1736,7 +2437,7 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
 
                 for (int px = x0; px < x1; px++, s_acc += sin_fp, d_acc += MIN_COS_FP) {
                     int sx = px - dst_x;
-                    uint8_t level = (grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03;
+                    uint8_t level = read_glyph_level(grow, sx);
                     if (level == 0) continue;
 
                     int d_perp = d_acc >> 10;
@@ -1745,7 +2446,7 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
                     int s_pix = s_acc >> 10;
                     if (s_pix < -(MIN_PLAQUE_HALF_L - 4) || s_pix > (MIN_PLAQUE_HALF_L - 4)) continue;
 
-                    fb_row[px] = rt->plaque_ink[0].aa[level];
+                    fb_put_pixel_row(fb_row, px, py, rt->plaque_ink[0].aa[level]);
                 }
             }
         }
@@ -1753,9 +2454,6 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
     }
 
     // ---- 4-Sided Square-Prism Retract -> Unidirectional Roll -> Return ----
-    // Retracts into a dark recessed diagonal bay so its 90-degree corners clear
-    // adjacent belts/brackets, rolls strictly in one direction by steps * 90 deg,
-    // then rises back flush with the watchface surface.
     uint8_t faces[4];
     get_plaque_faces(min_zheng_ban, min_ke, faces);
 
@@ -1765,8 +2463,8 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
     int flip_p = 0;
     compute_retract_flip_phase(anim_p, p_ret, &retract_p, &flip_p);
 
-    int eff_half_w = MIN_PLAQUE_HALF_W - (3 * retract_p + 500) / 1000;
-    int eff_half_l = MIN_PLAQUE_HALF_L - (5 * retract_p + 500) / 1000;
+    int eff_half_w = MIN_PLAQUE_HALF_W - (MIN_BELT_RETRACT_W * retract_p + 500) / 1000;
+    int eff_half_l = MIN_PLAQUE_HALF_L - (MIN_BELT_RETRACT_L * retract_p + 500) / 1000;
     int full_w = 2 * eff_half_w;
     int depth_bias = (retract_p >= 600) ? 1 : 0;
     int sh_off = (2 * (1000 - retract_p) + 500) / 1000;
@@ -1809,10 +2507,8 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
         init_prism_face(&right_f, rt, d_seam, d_right, full_w, depth_bias, glyph_b);
     }
 
-    // Protruding 90-degree corner keystone: corner at d_seam leans closer (+2px at 45 deg)
     int protrude = (2 * sin_lookup(local_angle * 2)) / TRIG_MAX_RATIO;
 
-    // Precompute 1D tables indexed by d_perp in [-32..32]
     int8_t s_half_lut[65];
     int8_t d_orig_lut[65];
     uint16_t s_scale_lut[65];
@@ -1841,10 +2537,9 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
         int xc_est = belt_cx + (dy * sin_fp) / MIN_COS_FP;
         int x0 = xc_est + x_pad_l;
         int x1 = xc_est + x_pad_r;
-        if (x0 < 0) x0 = 0;
-        if (x1 > SCREEN_W) x1 = SCREEN_W;
+        uint8_t *fb_row;
+        if (!fb_clip_row_x(c, py, &x0, &x1, &fb_row)) continue;
 
-        uint8_t *fb_row = fb_data + py * stride;
         int dx0 = x0 - belt_cx;
         int s_acc = dx0 * sin_fp + dy * MIN_COS_FP + 512;
         int d_acc = dx0 * MIN_COS_FP - dy * sin_fp + 512;
@@ -1860,32 +2555,30 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
             int lut_idx = (d_perp >= -32 && d_perp <= 32) ? (d_perp + 32) : 32;
             int s_half_eff = (int)s_half_lut[lut_idx];
 
-            // Fading drop shadow right & below the prism as it retracts / returns
             if (sh_off > 0) {
                 if ((d_perp > d_right && d_perp <= d_right + sh_off) &&
                     s_pix >= -s_half_eff + sh_off && s_pix <= s_half_eff + sh_off) {
-                    fb_row[px] = GColorBlackARGB8;
+                    fb_put_pixel_row(fb_row, px, py, TONE_BLACK);
                     continue;
                 }
                 if ((s_pix > s_half_eff && s_pix <= s_half_eff + sh_off) &&
                     d_perp >= d_left + sh_off && d_perp <= d_right + sh_off) {
-                    fb_row[px] = GColorBlackARGB8;
+                    fb_put_pixel_row(fb_row, px, py, TONE_BLACK);
                     continue;
                 }
             }
 
             if (abs_s > s_half_eff || d_perp > d_right) continue;
 
-            // Outer dark outline and crisp 90-degree corner seam between the two visible faces
             if (abs_s == s_half_eff || d_perp == d_left || d_perp == d_right ||
                 (left_f.width > 0 && right_f.width > 0 && d_perp == d_seam)) {
-                fb_row[px] = GColorBlackARGB8;
+                fb_put_pixel_row(fb_row, px, py, TONE_BLACK);
                 continue;
             }
 
             const PrismFaceSpec *pf = (d_perp < d_seam) ? &left_f : &right_f;
             if (pf->width <= 1) {
-                fb_row[px] = GColorBlackARGB8;
+                fb_put_pixel_row(fb_row, px, py, TONE_BLACK);
                 continue;
             }
 
@@ -1894,39 +2587,44 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
             int s_orig = (s_pix >= 0) ? ((s_pix * sc) >> 10) : -(((-s_pix) * sc) >> 10);
             int groove_s = s_half_eff - 3;
 
+            uint8_t col;
             if (pf->width >= 6 && (s_pix == -s_half_eff + 1 || d_perp == pf->d0 + 1)) {
                 if (s_pix >= s_half_eff - (pf->has_bevel2 ? 2 : 1) ||
                     d_perp >= pf->d1 - (pf->has_bevel2 ? 2 : 1)) {
-                    fb_row[px] = pf->mid;
+                    col = pf->mid;
                 } else {
-                    fb_row[px] = pf->hi;
+                    col = pf->hi;
                 }
             } else if (pf->width >= 6 && (s_pix == s_half_eff - 1 || d_perp == pf->d1 - 1)) {
-                fb_row[px] = pf->lo;
+                col = pf->lo;
             } else if (pf->has_bevel2 && (s_pix == -s_half_eff + 2 || d_perp == pf->d0 + 2)) {
-                fb_row[px] = (s_pix >= s_half_eff - 2 || d_perp >= pf->d1 - 2)
+                col = (s_pix >= s_half_eff - 2 || d_perp >= pf->d1 - 2)
                     ? pf->mid : pf->base;
             } else if (pf->has_bevel2 && (s_pix == s_half_eff - 2 || d_perp == pf->d1 - 2)) {
-                fb_row[px] = pf->mid;
+                col = pf->mid;
             } else if (pf->has_groove &&
                        ((abs_s == groove_s && d_perp >= pf->groove_d0 && d_perp <= pf->groove_d1) ||
                         ((d_perp == pf->groove_d0 || d_perp == pf->groove_d1) && abs_s <= groove_s))) {
-                fb_row[px] = (s_pix == -groove_s || d_perp == pf->groove_d0)
-                    ? pf->lo : pf->hi;
+                col = (s_pix == -groove_s || d_perp == pf->groove_d0) ? pf->lo : pf->hi;
             } else {
+#ifdef PBL_BW
+                (void)y_hash;
+                col = pf->base;
+#else
                 uint32_t h = (uint32_t)(px * 73 + y_hash + (px ^ py) * 19);
                 if (pf->tier == 0 && (h & 63) == 0) {
-                    fb_row[px] = rt->plaque_lo;
+                    col = rt->plaque_lo;
                 } else if (pf->width >= 10 &&
                            (s_orig & 7) == 0 &&
                            (d_orig & 3) == 0) {
-                    fb_row[px] = pf->mid;
+                    col = pf->mid;
                 } else {
-                    fb_row[px] = pf->base;
+                    col = pf->base;
                 }
+#endif
             }
+            fb_put_pixel_row(fb_row, px, py, col);
 
-            // Obliquely foreshortened glyph mapped onto this prism face
             if (pf->gdata && d_perp >= pf->d0 + 2 && d_perp <= pf->d1 - 2 && abs_s <= s_half_eff - 3) {
                 int dx_orig = (s_orig * sin_fp + d_orig * MIN_COS_FP + 512) >> 10;
                 int dy_orig = (s_orig * MIN_COS_FP - d_orig * sin_fp + 512) >> 10;
@@ -1934,23 +2632,22 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
                 int sy = dy_orig + MIN_GLYPH_H / 2;
                 if ((unsigned)sx < MIN_GLYPH_W && (unsigned)sy < MIN_GLYPH_H) {
                     const uint8_t *grow = pf->gdata + sy * MIN_GLYPH_STRIDE;
-                    uint8_t level = (grow[sx >> 2] >> ((sx & 3) << 1)) & 0x03;
+                    uint8_t level = read_glyph_level(grow, sx);
                     if (level > 0) {
-                        fb_row[px] = rt->plaque_ink[pf->tier].aa[level];
+                        fb_put_pixel_row(fb_row, px, py, rt->plaque_ink[pf->tier].aa[level]);
                     }
                 }
             }
         }
     }
 
-    // Scaled corner screws on whichever prism face(s) are wide enough
     const PrismFaceSpec *vis_faces[2] = { &left_f, &right_f };
     int sc_inset = (7 * eff_half_l + MIN_PLAQUE_HALF_L / 2) / MIN_PLAQUE_HALF_L;
-    if (sc_inset < 5) sc_inset = 5;
+    if (sc_inset < (MIN_SCREW_SMALL ? 4 : 5)) sc_inset = (MIN_SCREW_SMALL ? 4 : 5);
     const int screw_s[2] = { -(eff_half_l - sc_inset), (eff_half_l - sc_inset) };
     for (int fi = 0; fi < 2; fi++) {
         const PrismFaceSpec *pf = vis_faces[fi];
-        if (pf->width < 18) continue;
+        if (pf->width < (MIN_SCREW_SMALL ? 14 : 18)) continue;
         int pad = (6 * pf->width + full_w / 2) / full_w;
         if (pad < 3) pad = 3;
         int sd[2] = { pf->d0 + pad, pf->d1 - pad };
@@ -1958,14 +2655,13 @@ static void draw_slanted_plaque(uint8_t *fb_data, int stride,
             for (int di = 0; di < 2; di++) {
                 int rx = belt_cx + (screw_s[si] * sin_fp + sd[di] * MIN_COS_FP) / 1024;
                 int ry = MIN_BELT_CY + (screw_s[si] * MIN_COS_FP - sd[di] * sin_fp) / 1024;
-                draw_screw(fb_data, stride, rt, rx, ry);
+                draw_screw(c, rt, rx, ry);
             }
         }
     }
 }
 
-static void draw_plaque_swivel_bearings(uint8_t *fb_data, int stride,
-                                        const ResolvedTheme *rt, int sin_fp,
+static void draw_plaque_swivel_bearings(const FbCanvas *c, const ResolvedTheme *rt, int sin_fp,
                                         int belt_cx, uint8_t prev_face,
                                         uint8_t curr_face, int anim_p) {
     int steps = render_plaque_steps(prev_face, curr_face);
@@ -1982,7 +2678,7 @@ static void draw_plaque_swivel_bearings(uint8_t *fb_data, int stride,
         int retract_p = 0;
         int flip_p = 0;
         compute_retract_flip_phase(anim_p, p_ret, &retract_p, &flip_p);
-        eff_half_l = MIN_PLAQUE_HALF_L - (5 * retract_p + 500) / 1000;
+        eff_half_l = MIN_PLAQUE_HALF_L - (MIN_BELT_RETRACT_L * retract_p + 500) / 1000;
         rotating = (flip_p > 0 && flip_p < 1000);
 
         const int32_t quarter = TRIG_MAX_ANGLE / 4;
@@ -1993,227 +2689,205 @@ static void draw_plaque_swivel_bearings(uint8_t *fb_data, int stride,
         int q_eased = ease_in_out_quad(q_p);
         int32_t total_angle = q_idx * quarter + (q_eased * quarter) / 1000;
         collar_phase = ((q_idx * 1000 + q_eased) * 7 * flip_dir) / 1000;
-        // Ruby index mark orbits smoothly across each 90-degree quarter-turn
-        pin_d = (5 * sin_lookup(total_angle) * flip_dir) / TRIG_MAX_RATIO;
+        int pin_amp = MIN_SCREW_SMALL ? 3 : 5;
+        pin_d = (pin_amp * sin_lookup(total_angle) * flip_dir) / TRIG_MAX_RATIO;
     }
+
+    const int neck_end   = MIN_PLAQUE_HALF_L + (MIN_SCREW_SMALL ? 1 : 2);
+    const int collar_end = MIN_PLAQUE_HALF_L + (MIN_SCREW_SMALL ? 4 : 6);
+    const int yoke_end   = MIN_PLAQUE_HALF_L + (MIN_SCREW_SMALL ? 6 : 9);
+    const int cap_end    = MIN_PLAQUE_HALF_L + (MIN_SCREW_SMALL ? 9 : 13);
+    const int max_d      = MIN_SCREW_SMALL ? 6 : 9;
+    const int collar_d   = MIN_SCREW_SMALL ? 4 : 6;
 
     const int signs[2] = { -1, 1 };
     for (int end = 0; end < 2; end++) {
         int sign = signs[end];
-        int s_mid = sign * 46;
+        int s_mid = sign * ((MIN_PLAQUE_HALF_L + cap_end) / 2);
         int cx = belt_cx + (s_mid * sin_fp) / 1024;
         int cy = MIN_BELT_CY + (s_mid * MIN_COS_FP) / 1024;
 
-        int y0 = cy - 16;
-        int y1 = cy + 16;
-        int x0 = cx - 14;
-        int x1 = cx + 14;
+        int y0 = cy - (MIN_SCREW_SMALL ? 12 : 16);
+        int y1 = cy + (MIN_SCREW_SMALL ? 12 : 16);
+        int x_pad = MIN_SCREW_SMALL ? 10 : 14;
         if (y0 < 0) y0 = 0;
         if (y1 >= SCREEN_H) y1 = SCREEN_H - 1;
-        if (x0 < 0) x0 = 0;
-        if (x1 >= SCREEN_W) x1 = SCREEN_W - 1;
 
         for (int py = y0; py <= y1; py++) {
             int dy = py - MIN_BELT_CY;
-            uint8_t *fb_row = fb_data + py * stride;
+            int x0 = cx - x_pad;
+            int x1 = cx + x_pad + 1;
+            uint8_t *fb_row;
+            if (!fb_clip_row_x(c, py, &x0, &x1, &fb_row)) continue;
+
             int dx0 = x0 - belt_cx;
             int s_acc = dx0 * sin_fp + dy * MIN_COS_FP + 512;
             int d_acc = dx0 * MIN_COS_FP - dy * sin_fp + 512;
 
-            for (int px = x0; px <= x1; px++, s_acc += sin_fp, d_acc += MIN_COS_FP) {
+            for (int px = x0; px < x1; px++, s_acc += sin_fp, d_acc += MIN_COS_FP) {
                 int s_out = (s_acc >> 10) * sign;
-                if (s_out < eff_half_l || s_out > 52) continue;
+                if (s_out < eff_half_l || s_out > cap_end) continue;
 
                 int d_perp = d_acc >> 10;
                 int abs_d = d_perp < 0 ? -d_perp : d_perp;
-                if (abs_d > 9) continue;
+                if (abs_d > max_d) continue;
 
-                // 1. Plaque-side steel spindle boss where shaft enters the metal plate
+                uint8_t col;
                 if (s_out == eff_half_l) {
-                    if (!rotating && abs_d <= 3) {
-                        if (abs_d == 3) {
-                            fb_row[px] = GColorBlackARGB8;
-                        } else if (d_perp < 0) {
-                            fb_row[px] = rt->plaque_hi;
-                        } else if (d_perp == 0) {
-                            fb_row[px] = rt->mech_hi;
-                        } else {
-                            fb_row[px] = rt->mech;
-                        }
-                    }
-                    continue;
-                }
-
-                // 2. Inner exposed cylindrical steel spindle neck (extends seamlessly during retract)
-                if (s_out <= 41) {
-                    if (abs_d > 3) continue;
-                    if (abs_d >= 2) {
-                        fb_row[px] = GColorBlackARGB8;
-                    } else if (d_perp == -1) {
-                        fb_row[px] = rt->plaque_hi;
-                    } else if (d_perp == 0) {
-                        fb_row[px] = rt->mech_hi;
+                    if (rotating || abs_d > 3) continue;
+                    col = (abs_d == 3) ? TONE_BLACK :
+                          (d_perp < 0) ? rt->plaque_hi :
+                          (d_perp == 0) ? rt->mech_hi : rt->mech;
+                } else if (s_out <= neck_end) {
+                    if (abs_d > (MIN_SCREW_SMALL ? 2 : 3)) continue;
+                    col = (abs_d >= (MIN_SCREW_SMALL ? 2 : 2)) ? TONE_BLACK :
+                          (d_perp == -1) ? rt->plaque_hi :
+                          (d_perp == 0) ? rt->mech_hi : rt->mech;
+                } else if (s_out <= collar_end) {
+                    if (abs_d > collar_d) continue;
+                    if (abs_d == collar_d) {
+                        col = TONE_BLACK;
+                    } else if (s_out == neck_end + 1) {
+                        col = (d_perp <= -1) ? rt->plaque_hi :
+                              (d_perp <= 2) ? rt->mech_hi : rt->mech;
+                    } else if (s_out == collar_end) {
+                        col = (d_perp <= -2) ? rt->mech : rt->mech_lo;
                     } else {
-                        fb_row[px] = rt->mech;
-                    }
-                    continue;
-                }
-
-                // 3. 4px-tall rotating knurled swivel collar with 2px orbiting ruby index stripe
-                if (s_out <= 45) {
-                    if (abs_d > 6) continue;
-                    if (abs_d == 6) {
-                        fb_row[px] = GColorBlackARGB8;
-                    } else if (s_out == 42) {
-                        // Top cylindrical bevel of collar
-                        fb_row[px] = (d_perp <= -1) ? rt->plaque_hi :
-                                     (d_perp <= 2)  ? rt->mech_hi : rt->mech;
-                    } else if (s_out == 45) {
-                        // Bottom cylindrical shadow rim of collar
-                        fb_row[px] = (d_perp <= -2) ? rt->mech : rt->mech_lo;
-                    } else {
-                        // 2px knurled center band (s_out == 43..44)
                         if (d_perp == pin_d) {
-                            fb_row[px] = rt->accent;
+                            col = rt->accent;
                         } else if (((d_perp - collar_phase) & 1) != 0) {
-                            fb_row[px] = GColorBlackARGB8;
+                            col = TONE_BLACK;
                         } else {
-                            fb_row[px] = (d_perp <= 0) ? rt->plaque_hi : rt->mech_hi;
+                            col = (d_perp <= 0) ? rt->plaque_hi : rt->mech_hi;
                         }
                     }
-                    continue;
-                }
-
-                // 4. Outer spindle journal + U-shaped pivot yoke cheeks cradling the collar
-                if (s_out <= 48) {
+                } else if (s_out <= yoke_end) {
                     if (abs_d <= 2) {
-                        if (abs_d == 2) {
-                            fb_row[px] = GColorBlackARGB8;
-                        } else if (d_perp == -1) {
-                            fb_row[px] = rt->plaque_hi;
-                        } else if (d_perp == 0) {
-                            fb_row[px] = rt->mech_hi;
-                        } else {
-                            fb_row[px] = rt->mech;
-                        }
-                    } else if (abs_d == 3) {
-                        // Dark rotational clearance recess between shaft and U-yoke
-                        fb_row[px] = GColorBlackARGB8;
-                    } else if (abs_d == 9 || abs_d == 4) {
-                        // Crisp black outer silhouette & inner bore wall
-                        fb_row[px] = GColorBlackARGB8;
-                    } else if (s_out == 46) {
-                        // Bright chamfered tip of U-yoke arms
-                        fb_row[px] = (d_perp < 0) ? rt->plaque_hi : rt->mech_hi;
+                        col = (abs_d == 2) ? TONE_BLACK :
+                              (d_perp == -1) ? rt->plaque_hi :
+                              (d_perp == 0) ? rt->mech_hi : rt->mech;
+                    } else if (abs_d == 3 || abs_d == max_d || abs_d == (MIN_SCREW_SMALL ? 4 : 4)) {
+                        col = TONE_BLACK;
+                    } else if (s_out == collar_end + 1) {
+                        col = (d_perp < 0) ? rt->plaque_hi : rt->mech_hi;
                     } else if (abs_d == 5) {
-                        fb_row[px] = (d_perp < 0) ? rt->mech_hi : rt->mech;
+                        col = (d_perp < 0) ? rt->mech_hi : rt->mech;
                     } else if (abs_d == 6 || abs_d == 7) {
-                        fb_row[px] = rt->mech;
+                        col = rt->mech;
                     } else {
-                        fb_row[px] = (d_perp < 0) ? rt->mech : rt->mech_lo;
-                    }
-                    continue;
-                }
-
-                // 5. U-yoke crossbar cap anchored to bridge with ruby thrust jewel
-                if (s_out == 52 || abs_d == 9) {
-                    fb_row[px] = GColorBlackARGB8;
-                } else if (s_out == 49) {
-                    fb_row[px] = (d_perp <= 2) ? rt->mech_hi : rt->mech;
-                } else if (s_out == 50) {
-                    if (d_perp == 0) {
-                        fb_row[px] = rt->accent;
-                    } else if (abs_d == 1) {
-                        fb_row[px] = rt->accent_dim;
-                    } else if (abs_d == 6) {
-                        fb_row[px] = rt->plaque_hi;
-                    } else {
-                        fb_row[px] = (d_perp < -3) ? rt->mech_hi :
-                                     (d_perp > 4)  ? rt->mech_lo : rt->mech;
+                        col = (d_perp < 0) ? rt->mech : rt->mech_lo;
                     }
                 } else {
-                    fb_row[px] = (d_perp == 0) ? rt->accent_dim : rt->mech_lo;
+                    if (s_out == cap_end || abs_d == max_d) {
+                        col = TONE_BLACK;
+                    } else if (s_out == yoke_end + 1) {
+                        col = (d_perp <= 2) ? rt->mech_hi : rt->mech;
+                    } else if (s_out == cap_end - 2 || (MIN_SCREW_SMALL && s_out == cap_end - 1)) {
+                        if (d_perp == 0) {
+                            col = rt->accent;
+                        } else if (abs_d == 1) {
+                            col = rt->accent_dim;
+                        } else {
+                            col = (d_perp < -2) ? rt->mech_hi :
+                                  (d_perp > 3) ? rt->mech_lo : rt->mech;
+                        }
+                    } else {
+                        col = (d_perp == 0) ? rt->accent_dim : rt->mech_lo;
+                    }
                 }
+                fb_put_pixel_row(fb_row, px, py, col);
             }
         }
     }
 }
 
-static void draw_reading_row_rails(uint8_t *fb_data, int stride,
-                                   const ResolvedTheme *rt, int sin_fp,
+static void draw_reading_row_rails(const FbCanvas *c, const ResolvedTheme *rt, int sin_fp,
                                    const int belt_cx[4]) {
     int rail_ys[2] = { MIN_AP_Y0, MIN_AP_Y1 };
 
-    // Two thin horizontal guide rails framing the 3 left tracks up to the "分" plaque
     for (int r = 0; r < 2; r++) {
         int ry = rail_ys[r];
         int dy = ry - MIN_BELT_CY;
         int plaque_left_x = belt_cx[3] + (dy * sin_fp) / MIN_COS_FP - MIN_PLAQUE_HALF_W - 1;
-        int x_start = 4;
-        int x_end = plaque_left_x;
-        if (x_end > x_start) {
-            fb_fill_rect(fb_data, stride, x_start, ry - 1, x_end - x_start, 1, rt->mech_hi);
-            fb_fill_rect(fb_data, stride, x_start, ry,     x_end - x_start, 1, rt->mech);
-            fb_fill_rect(fb_data, stride, x_start, ry + 1, x_end - x_start, 1, GColorBlackARGB8);
+        if (plaque_left_x > MIN_RAIL_X0) {
+            fb_fill_rect(c, MIN_RAIL_X0, ry - 1, plaque_left_x - MIN_RAIL_X0, 1, rt->mech_hi);
+            fb_fill_rect(c, MIN_RAIL_X0, ry,     plaque_left_x - MIN_RAIL_X0, 1, rt->mech);
+            fb_fill_rect(c, MIN_RAIL_X0, ry + 1, plaque_left_x - MIN_RAIL_X0, 1, TONE_BLACK);
         }
 
-        // Right-side horizontal linkage arm from "分" plaque right edge to outer right bracket
         int plaque_right_x = belt_cx[3] + (dy * sin_fp) / MIN_COS_FP + MIN_PLAQUE_HALF_W + 2;
-        if (plaque_right_x < SCREEN_W - 4) {
-            int rw = (SCREEN_W - 4) - plaque_right_x;
-            fb_fill_rect(fb_data, stride, plaque_right_x, ry - 1, rw, 1, rt->mech_hi);
-            fb_fill_rect(fb_data, stride, plaque_right_x, ry,     rw, 1, rt->mech);
-            fb_fill_rect(fb_data, stride, plaque_right_x, ry + 1, rw, 1, GColorBlackARGB8);
+        if (plaque_right_x < MIN_RAIL_X1) {
+            int rw = MIN_RAIL_X1 - plaque_right_x;
+            fb_fill_rect(c, plaque_right_x, ry - 1, rw, 1, rt->mech_hi);
+            fb_fill_rect(c, plaque_right_x, ry,     rw, 1, rt->mech);
+            fb_fill_rect(c, plaque_right_x, ry + 1, rw, 1, TONE_BLACK);
         }
 
-        // Small red-dotted guide clamps at the gaps between tracks
         int dx_shift = (dy * sin_fp) / MIN_COS_FP;
         for (int k = 0; k < 3; k++) {
             int gx = (belt_cx[k] + belt_cx[k + 1]) / 2 + dx_shift;
-            fb_fill_rect(fb_data, stride, gx - 2, ry - 2, 5, 5, GColorBlackARGB8);
-            fb_fill_rect(fb_data, stride, gx - 1, ry - 1, 3, 3, GColorWhiteARGB8);
-            fb_put_pixel(fb_data, stride, gx, ry, rt->accent);
+#ifdef PBL_BW
+            fb_fill_rect(c, gx - 1, ry - 1, 3, 3, TONE_WHITE);
+            fb_put_pixel(c, gx, ry, TONE_BLACK);
+#else
+            fb_fill_rect(c, gx - 2, ry - 2, 5, 5, GColorBlackARGB8);
+            fb_fill_rect(c, gx - 1, ry - 1, 3, 3, GColorWhiteARGB8);
+            fb_put_pixel(c, gx, ry, rt->accent);
+#endif
         }
     }
 }
 
-static void draw_pointer_brackets(uint8_t *fb_data, int stride,
-                                  const ResolvedTheme *rt) {
+static void draw_pointer_brackets(const FbCanvas *c, const ResolvedTheme *rt) {
     int by0 = MIN_AP_Y0 - 2;
     int by1 = MIN_AP_Y1 + 3;
     int bh = by1 - by0;
 
-    // Left anchored mechanical linkage bracket + red "▶" pointer
-    fb_fill_rect(fb_data, stride, 2, by0, 4, bh, rt->mech);
-    fb_fill_rect(fb_data, stride, 2, by0, 1, bh, rt->mech_hi);
-    fb_fill_rect(fb_data, stride, 5, by0, 1, bh, GColorBlackARGB8);
-    fb_fill_rect(fb_data, stride, 2, MIN_AP_Y0 - 2, 5, 5, rt->mech_hi);
-    fb_put_pixel(fb_data, stride, 4, MIN_AP_Y0, rt->mech_lo);
-    fb_fill_rect(fb_data, stride, 2, MIN_AP_Y1 - 2, 5, 5, rt->mech_hi);
-    fb_put_pixel(fb_data, stride, 4, MIN_AP_Y1, rt->mech_lo);
-    fb_fill_rect(fb_data, stride, 4, MIN_BELT_CY - 4, 6, 9, GColorBlackARGB8);
-    fb_fill_rect(fb_data, stride, 5, MIN_BELT_CY - 3, 5, 7, GColorWhiteARGB8);
-    fb_fill_rect(fb_data, stride, 6, MIN_BELT_CY - 2, 1, 5, rt->accent);
-    fb_fill_rect(fb_data, stride, 7, MIN_BELT_CY - 1, 1, 3, rt->accent);
-    fb_put_pixel(fb_data, stride, 8, MIN_BELT_CY, rt->accent);
+#ifdef PBL_BW
+    // Slim high-contrast monochrome brackets + black triangles in white collars
+    fb_fill_rect(c, MIN_PTR_X_L, by0, 3, bh, rt->mech_hi);
+    fb_fill_rect(c, MIN_PTR_X_L + 2, by0, 1, bh, TONE_BLACK);
+    fb_fill_rect(c, MIN_PTR_X_L + 1, MIN_BELT_CY - 4, 5, 9, TONE_WHITE);
+    fb_fill_rect(c, MIN_PTR_X_L + 2, MIN_BELT_CY - 2, 1, 5, TONE_BLACK);
+    fb_fill_rect(c, MIN_PTR_X_L + 3, MIN_BELT_CY - 1, 1, 3, TONE_BLACK);
+    fb_put_pixel(c, MIN_PTR_X_L + 4, MIN_BELT_CY, TONE_BLACK);
 
-    // Right anchored mechanical linkage bracket + red "◀" pointer
-    fb_fill_rect(fb_data, stride, SCREEN_W - 6, by0, 4, bh, rt->mech);
-    fb_fill_rect(fb_data, stride, SCREEN_W - 6, by0, 1, bh, rt->mech_hi);
-    fb_fill_rect(fb_data, stride, SCREEN_W - 3, by0, 1, bh, GColorBlackARGB8);
-    fb_fill_rect(fb_data, stride, SCREEN_W - 7, MIN_AP_Y0 - 2, 5, 5, rt->mech_hi);
-    fb_put_pixel(fb_data, stride, SCREEN_W - 5, MIN_AP_Y0, rt->mech_lo);
-    fb_fill_rect(fb_data, stride, SCREEN_W - 7, MIN_AP_Y1 - 2, 5, 5, rt->mech_hi);
-    fb_put_pixel(fb_data, stride, SCREEN_W - 5, MIN_AP_Y1, rt->mech_lo);
-    fb_fill_rect(fb_data, stride, SCREEN_W - 9, MIN_BELT_CY - 4, 6, 9, GColorBlackARGB8);
-    fb_fill_rect(fb_data, stride, SCREEN_W - 9, MIN_BELT_CY - 3, 5, 7, GColorWhiteARGB8);
-    fb_fill_rect(fb_data, stride, SCREEN_W - 6, MIN_BELT_CY - 2, 1, 5, rt->accent);
-    fb_fill_rect(fb_data, stride, SCREEN_W - 7, MIN_BELT_CY - 1, 1, 3, rt->accent);
-    fb_put_pixel(fb_data, stride, SCREEN_W - 8, MIN_BELT_CY, rt->accent);
+    fb_fill_rect(c, MIN_PTR_X_R, by0, 3, bh, rt->mech_hi);
+    fb_fill_rect(c, MIN_PTR_X_R, by0, 1, bh, TONE_BLACK);
+    fb_fill_rect(c, MIN_PTR_X_R - 3, MIN_BELT_CY - 4, 5, 9, TONE_WHITE);
+    fb_fill_rect(c, MIN_PTR_X_R - 1, MIN_BELT_CY - 2, 1, 5, TONE_BLACK);
+    fb_fill_rect(c, MIN_PTR_X_R - 2, MIN_BELT_CY - 1, 1, 3, TONE_BLACK);
+    fb_put_pixel(c, MIN_PTR_X_R - 3, MIN_BELT_CY, TONE_BLACK);
+#else
+    fb_fill_rect(c, MIN_PTR_X_L, by0, 4, bh, rt->mech);
+    fb_fill_rect(c, MIN_PTR_X_L, by0, 1, bh, rt->mech_hi);
+    fb_fill_rect(c, MIN_PTR_X_L + 3, by0, 1, bh, GColorBlackARGB8);
+    fb_fill_rect(c, MIN_PTR_X_L, MIN_AP_Y0 - 2, 5, 5, rt->mech_hi);
+    fb_put_pixel(c, MIN_PTR_X_L + 2, MIN_AP_Y0, rt->mech_lo);
+    fb_fill_rect(c, MIN_PTR_X_L, MIN_AP_Y1 - 2, 5, 5, rt->mech_hi);
+    fb_put_pixel(c, MIN_PTR_X_L + 2, MIN_AP_Y1, rt->mech_lo);
+    fb_fill_rect(c, MIN_PTR_X_L + 2, MIN_BELT_CY - 4, 6, 9, GColorBlackARGB8);
+    fb_fill_rect(c, MIN_PTR_X_L + 3, MIN_BELT_CY - 3, 5, 7, GColorWhiteARGB8);
+    fb_fill_rect(c, MIN_PTR_X_L + 4, MIN_BELT_CY - 2, 1, 5, rt->accent);
+    fb_fill_rect(c, MIN_PTR_X_L + 5, MIN_BELT_CY - 1, 1, 3, rt->accent);
+    fb_put_pixel(c, MIN_PTR_X_L + 6, MIN_BELT_CY, rt->accent);
+
+    fb_fill_rect(c, MIN_PTR_X_R, by0, 4, bh, rt->mech);
+    fb_fill_rect(c, MIN_PTR_X_R, by0, 1, bh, rt->mech_hi);
+    fb_fill_rect(c, MIN_PTR_X_R + 3, by0, 1, bh, GColorBlackARGB8);
+    fb_fill_rect(c, MIN_PTR_X_R - 1, MIN_AP_Y0 - 2, 5, 5, rt->mech_hi);
+    fb_put_pixel(c, MIN_PTR_X_R + 1, MIN_AP_Y0, rt->mech_lo);
+    fb_fill_rect(c, MIN_PTR_X_R - 1, MIN_AP_Y1 - 2, 5, 5, rt->mech_hi);
+    fb_put_pixel(c, MIN_PTR_X_R + 1, MIN_AP_Y1, rt->mech_lo);
+    fb_fill_rect(c, MIN_PTR_X_R - 3, MIN_BELT_CY - 4, 6, 9, GColorBlackARGB8);
+    fb_fill_rect(c, MIN_PTR_X_R - 3, MIN_BELT_CY - 3, 5, 7, GColorWhiteARGB8);
+    fb_fill_rect(c, MIN_PTR_X_R, MIN_BELT_CY - 2, 1, 5, rt->accent);
+    fb_fill_rect(c, MIN_PTR_X_R - 1, MIN_BELT_CY - 1, 1, 3, rt->accent);
+    fb_put_pixel(c, MIN_PTR_X_R - 2, MIN_BELT_CY, rt->accent);
+#endif
 }
 
-static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
-                                     const ResolvedTheme *rt, int sin_fp,
+static void draw_single_slanted_belt(const FbCanvas *c, const ResolvedTheme *rt, int sin_fp,
                                      int belt_idx, int belt_cx,
                                      uint8_t prev_g, uint8_t curr_g,
                                      bool uppercase, bool jp_daiji, bool use_nian_sa,
@@ -2239,20 +2913,21 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
     uint8_t paper1 = rt->paper[1];
     uint8_t paper2 = rt->paper[2];
     uint8_t speckle = rt->paper_speckle;
+    (void)speckle;
 
     for (int py = scan_y0; py < scan_y1; py++) {
         int dy = py - MIN_BELT_CY;
         int xc_est = belt_cx + (dy * sin_fp) / MIN_COS_FP;
-        int x0 = xc_est - 25;
-        int x1 = xc_est + 25;
-        if (x0 < 0) x0 = 0;
-        if (x1 > SCREEN_W) x1 = SCREEN_W;
+        int x0 = xc_est - MIN_BELT_SCAN_X;
+        int x1 = xc_est + MIN_BELT_SCAN_X;
+        uint8_t *fb_row;
+        if (!fb_clip_row_x(c, py, &x0, &x1, &fb_row)) continue;
 
-        uint8_t *fb_row = fb_data + py * stride;
         int dx0 = x0 - belt_cx;
         int s_acc = dx0 * sin_fp + dy * MIN_COS_FP + 512;
         int d_acc = dx0 * MIN_COS_FP - dy * sin_fp + 512;
         int y_hash = py * 139;
+        (void)y_hash;
 
         for (int px = x0; px < x1; px++, s_acc += sin_fp, d_acc += MIN_COS_FP) {
             int s_pix = s_acc >> 10;
@@ -2263,42 +2938,52 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
             int abs_d = d_perp < 0 ? -d_perp : d_perp;
 
             if (abs_d <= MIN_HALF_W) {
-                if ((abs_d == 17 || abs_d == 18) && (((s_pix - offset_s) & 7) < 2)) {
-                    fb_row[px] = rt->chassis_bg;
+                uint8_t col;
+                if ((abs_d == MIN_SPROCKET_D0 || abs_d == MIN_SPROCKET_D1) &&
+                    (((s_pix - offset_s) & 7) < 2)) {
+                    col = rt->chassis_bg;
                 } else {
                     int edge_dist = MIN_HALF_L - abs_s;
+#ifdef PBL_BW
+                    col = (edge_dist <= 1) ? paper2 :
+                          (edge_dist <= 3) ? paper1 : paper0;
+#else
                     if (edge_dist <= 1) {
-                        fb_row[px] = paper2;
+                        col = paper2;
                     } else if (edge_dist == 2) {
-                        fb_row[px] = ((px ^ py) & 1) ? paper2 : paper1;
+                        col = ((px ^ py) & 1) ? paper2 : paper1;
                     } else if (edge_dist <= 5) {
-                        fb_row[px] = paper1;
+                        col = paper1;
                     } else if (edge_dist <= 7) {
-                        fb_row[px] = ((px ^ py) & 1) ? paper1 : paper0;
+                        col = ((px ^ py) & 1) ? paper1 : paper0;
                     } else {
-                        fb_row[px] = (((px * 73 + y_hash + (px ^ py) * 19) & 63) == 0)
+                        col = (((px * 73 + y_hash + (px ^ py) * 19) & 63) == 0)
                             ? speckle : paper0;
                     }
+#endif
                 }
+                fb_put_pixel_row(fb_row, px, py, col);
             } else if (abs_d == MIN_EDGE_W) {
-                fb_row[px] = rt->mech;
+                fb_put_pixel_row(fb_row, px, py, rt->mech);
             } else if (d_perp == MIN_EDGE_W + 1 || d_perp == MIN_EDGE_W + 2) {
-                fb_row[px] = GColorBlackARGB8;
+                fb_put_pixel_row(fb_row, px, py, TONE_BLACK);
             }
         }
     }
 
     if (use_arabic && belt_idx == 0) {
-        int mark_s[4] = { -35, -19, 19, 35 };
+        int m_out = MIN_HALF_L - 7;
+        int m_in  = MIN_HALF_L / 2 - 2;
+        int mark_s[4] = { -m_out, -m_in, m_in, m_out };
         for (int i = 0; i < 4; i++) {
             int cx = belt_cx + (mark_s[i] * sin_fp) / 1024;
             int cy = MIN_BELT_CY + (mark_s[i] * MIN_COS_FP) / 1024;
-            int half_len = (i == 0 || i == 3) ? 7 : 4;
+            int half_len = (i == 0 || i == 3) ? (MIN_SCREW_SMALL ? 5 : 7) : (MIN_SCREW_SMALL ? 3 : 4);
             for (int k = -half_len; k <= half_len; k++) {
                 int px = cx + k;
                 int s_pix = belt_s_coord(px - belt_cx, cy - MIN_BELT_CY, sin_fp);
                 if (s_pix >= -MIN_HALF_L && s_pix <= MIN_HALF_L) {
-                    fb_put_pixel(fb_data, stride, px, cy, rt->min_ink.dim);
+                    fb_put_pixel(c, px, cy, rt->min_ink.dim);
                 }
             }
         }
@@ -2306,38 +2991,37 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
         int center_rel = -(offset_s / MIN_S_PITCH);
         for (int rel = center_rel - 3; rel <= center_rel + 3; rel++) {
             int s_pos = offset_s + rel * MIN_S_PITCH;
-            if (s_pos < -64 || s_pos > 64) continue;
+            if (s_pos < -(MIN_HALF_L + 22) || s_pos > (MIN_HALF_L + 22)) continue;
 
             int seq_idx = ((idx_curr + rel) % len + len) % len;
-            blit_slanted_belt_glyph(fb_data, stride, rt, sin_fp, belt_cx, seq[seq_idx], s_pos);
+            blit_slanted_belt_glyph(c, rt, sin_fp, belt_cx, seq[seq_idx], s_pos);
 
             int sep_s = s_pos - (MIN_S_PITCH / 2);
             int sx = belt_cx + fp_div_1024_round(sep_s * sin_fp);
             int sy = MIN_BELT_CY + fp_div_1024_round(sep_s * MIN_COS_FP);
-            for (int k = -4; k <= 4; k++) {
+            int half_sep = MIN_SCREW_SMALL ? 3 : 4;
+            for (int k = -half_sep; k <= half_sep; k++) {
                 int px = sx + k;
                 int s_pix = belt_s_coord(px - belt_cx, sy - MIN_BELT_CY, sin_fp);
                 if (s_pix >= -MIN_HALF_L && s_pix <= MIN_HALF_L) {
-                    fb_put_pixel(fb_data, stride, px, sy, rt->min_ink.dim);
+                    fb_put_pixel(c, px, sy, rt->min_ink.dim);
                 }
             }
         }
     }
 
-    draw_slanted_roller(fb_data, stride, rt, sin_fp, belt_cx, -(MIN_HALF_L + MIN_ROLLER_THICK));
-    draw_slanted_roller(fb_data, stride, rt, sin_fp, belt_cx, MIN_HALF_L + 1);
+    draw_slanted_roller(c, rt, sin_fp, belt_cx, -(MIN_HALF_L + MIN_ROLLER_THICK));
+    draw_slanted_roller(c, rt, sin_fp, belt_cx, MIN_HALF_L + 1);
 }
 
-static void draw_minute_treads(uint8_t *fb_data, int stride,
+static void draw_minute_treads(const FbCanvas *c,
                                const WatchDisplayState *state,
                                const ResolvedTheme *rt) {
-    static const int belt_cx[4] = { 31, 77, 123, 169 };
     int sin_fp = state->min_slope_reverse ? -MIN_SIN_FP : MIN_SIN_FP;
     int dir = (sin_fp >= 0) ? 1 : -1;
 
-    // 1. Draw the 3 left moving paper belts
     for (int i = 0; i < 3; i++) {
-        draw_single_slanted_belt(fb_data, stride, rt, sin_fp, i, belt_cx[i],
+        draw_single_slanted_belt(c, rt, sin_fp, i, MIN_BELT_CX[i],
                                  state->prev_min_slots[i], state->min_slots[i],
                                  state->min_uppercase, state->jp_daiji,
                                  state->use_nian_sa, state->min_pad_zero,
@@ -2345,64 +3029,56 @@ static void draw_minute_treads(uint8_t *fb_data, int stride,
                                  state->min_anim_p[i]);
     }
 
-    // 2. Linkage end-pivot bosses on the 3 left tracks' rollers
     for (int i = 0; i < 3; i++) {
-        int ps_top = -(MIN_HALF_L + 2);
-        int pd_top = 19 * dir;
-        int ptx = belt_cx[i] + (ps_top * sin_fp + pd_top * MIN_COS_FP) / 1024;
+        int ps_top = -(MIN_HALF_L + (MIN_ROLLER_THICK > 2 ? 2 : 1));
+        int pd_top = (MIN_EDGE_W - 1) * dir;
+        int ptx = MIN_BELT_CX[i] + (ps_top * sin_fp + pd_top * MIN_COS_FP) / 1024;
         int pty = MIN_BELT_CY + (ps_top * MIN_COS_FP - pd_top * sin_fp) / 1024;
-        draw_screw(fb_data, stride, rt, ptx, pty);
+        draw_screw(c, rt, ptx, pty);
 
-        int ps_bot = (MIN_HALF_L + 2);
-        int pd_bot = -19 * dir;
-        int pbx = belt_cx[i] + (ps_bot * sin_fp + pd_bot * MIN_COS_FP) / 1024;
+        int ps_bot = (MIN_HALF_L + (MIN_ROLLER_THICK > 2 ? 2 : 1));
+        int pd_bot = -(MIN_EDGE_W - 1) * dir;
+        int pbx = MIN_BELT_CX[i] + (ps_bot * sin_fp + pd_bot * MIN_COS_FP) / 1024;
         int pby = MIN_BELT_CY + (ps_bot * MIN_COS_FP - pd_bot * sin_fp) / 1024;
-        draw_screw(fb_data, stride, rt, pbx, pby);
+        draw_screw(c, rt, pbx, pby);
     }
 
-    // 3. Horizontal reading-row guide rails (underneath raised "分" plaque)
-    draw_reading_row_rails(fb_data, stride, rt, sin_fp, belt_cx);
+    draw_reading_row_rails(c, rt, sin_fp, MIN_BELT_CX);
 
-    // 4. Raised 4-sided slanted industrial metal prism with unidirectional 90-deg rolling
-    draw_slanted_plaque(fb_data, stride, rt, sin_fp, belt_cx[3],
+    draw_slanted_plaque(c, rt, sin_fp, MIN_BELT_CX[3],
                         state->prev_plaque_face, state->plaque_face,
                         state->min_slots[3], state->min_zheng_ban,
                         state->min_ke, state->min_anim_p[3]);
 
-    // 5. Centered interlocking roller bearings at head and tail of the 3 paper belts
+    int brg_s = MIN_HALF_L + (MIN_SCREW_SMALL ? 4 : 6);
     for (int i = 0; i < 3; i++) {
-        int ts = -(MIN_HALF_L + 6);
-        int tx = belt_cx[i] + (ts * sin_fp) / 1024;
-        int ty = MIN_BELT_CY + (ts * MIN_COS_FP) / 1024;
-        draw_roller_bearing(fb_data, stride, rt, tx, ty);
+        int tx = MIN_BELT_CX[i] + (-brg_s * sin_fp) / 1024;
+        int ty = MIN_BELT_CY + (-brg_s * MIN_COS_FP) / 1024;
+        draw_roller_bearing(c, rt, tx, ty);
 
-        int bs = (MIN_HALF_L + 6);
-        int bx = belt_cx[i] + (bs * sin_fp) / 1024;
-        int by = MIN_BELT_CY + (bs * MIN_COS_FP) / 1024;
-        draw_roller_bearing(fb_data, stride, rt, bx, by);
+        int bx = MIN_BELT_CX[i] + (brg_s * sin_fp) / 1024;
+        int by = MIN_BELT_CY + (brg_s * MIN_COS_FP) / 1024;
+        draw_roller_bearing(c, rt, bx, by);
     }
 
-    // 5b. Top & bottom U-yoke swivel spindle bearings with rotating knurled collars for "分" plaque
-    draw_plaque_swivel_bearings(fb_data, stride, rt, sin_fp, belt_cx[3],
+    draw_plaque_swivel_bearings(c, rt, sin_fp, MIN_BELT_CX[3],
                                 state->prev_plaque_face, state->plaque_face,
                                 state->min_anim_p[3]);
 
-    // 6. Anchored left/right pointer brackets with red "▶" and "◀" (always clearly visible)
-    draw_pointer_brackets(fb_data, stride, rt);
+    draw_pointer_brackets(c, rt);
 }
 
 // ==================== Bottom Date Flip Blocks ====================
 
-static void draw_date_section(uint8_t *fb_data, int stride,
+static void draw_date_section(const FbCanvas *c,
                               const WatchDisplayState *state,
                               const ResolvedTheme *rt) {
     for (int i = 0; i < 7; i++) {
-        int tx = 6 + i * 27;
-        int ty = 182;
-        draw_cube_flip_tile(fb_data, stride, rt, &s_date_atlas, rt->date_ink,
+        int tx = DATE_X0 + i * DATE_PITCH;
+        draw_cube_flip_tile(c, rt, &s_date_atlas, rt->date_ink,
                             state->prev_date[i], state->date[i],
-                            tx, ty, 25, 36, 1, 5,
-                            state->date_anim_p, 200);
+                            tx, DATE_Y, DATE_W, DATE_H, DATE_PAD_X, DATE_PAD_Y,
+                            state->date_anim_p, DATE_SHAFT_Y);
     }
 }
 
@@ -2414,17 +3090,27 @@ void render_draw(GContext *ctx, const WatchDisplayState *state) {
     GBitmap *fb = graphics_capture_frame_buffer(ctx);
     if (!fb) return;
 
-    uint8_t *fb_data = gbitmap_get_data(fb);
-    int stride = gbitmap_get_bytes_per_row(fb);
+    FbCanvas canvas;
+#if defined(PBL_ROUND)
+    for (int y = 0; y < SCREEN_H; y++) {
+        GBitmapDataRowInfo info = gbitmap_get_data_row_info(fb, (uint16_t)y);
+        canvas.rows[y] = info.data;
+        canvas.min_x[y] = info.min_x;
+        canvas.max_x[y] = info.max_x;
+    }
+#else
+    canvas.data = gbitmap_get_data(fb);
+    canvas.stride = (int)gbitmap_get_bytes_per_row(fb);
+#endif
 
-    const ResolvedTheme *rt = get_resolved_theme(&state->theme);
+    const ResolvedTheme *rt = get_resolved_theme(state);
 
-    draw_mechanical_chassis(fb_data, stride, state, rt);
-    draw_hour_section(fb_data, stride, state, rt);
-    draw_weekday_tread(fb_data, stride, state, rt);
-    draw_minute_treads(fb_data, stride, state, rt);
-    draw_date_section(fb_data, stride, state, rt);
-    draw_case_bezel(fb_data, stride, rt);
+    draw_mechanical_chassis(&canvas, state, rt);
+    draw_hour_section(&canvas, state, rt);
+    draw_weekday_tread(&canvas, state, rt);
+    draw_minute_treads(&canvas, state, rt);
+    draw_date_section(&canvas, state, rt);
+    draw_case_bezel(&canvas, rt);
 
     graphics_release_frame_buffer(ctx, fb);
 }

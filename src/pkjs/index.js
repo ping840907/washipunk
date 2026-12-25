@@ -3,6 +3,48 @@ var clayConfig = require('./config.json');
 var customClay = require('./custom-clay');
 var clay = new Clay(clayConfig, customClay, { autoHandleEvents: false });
 
+function getWatchCaps() {
+  var platform = 'emery';
+  try {
+    if (typeof Pebble !== 'undefined' && typeof Pebble.getActiveWatchInfo === 'function') {
+      var info = Pebble.getActiveWatchInfo();
+      if (info && info.platform) {
+        platform = info.platform;
+      }
+    }
+  } catch (err) {
+    console.log('Failed to read watch info: ' + err);
+  }
+  return {
+    platform: platform,
+    hasSpeaker: (platform === 'emery' || platform === 'flint'),
+    isBW: (platform === 'diorite' || platform === 'flint' || platform === 'aplite')
+  };
+}
+
+var SOUND_KEYS = [
+  'KEY_SOUND_ENABLED',
+  'KEY_SOUND_VOLUME',
+  'KEY_SFX_TREAD_ENABLED',
+  'KEY_SFX_GEAR_ENABLED',
+  'KEY_SFX_FLIP_ENABLED',
+  'KEY_FOLLOW_QUIET_TIME',
+  'KEY_QUIET_HOURS_ENABLED',
+  'KEY_QUIET_START_HOUR',
+  'KEY_QUIET_END_HOUR'
+];
+
+var COLOR_KEYS = [
+  'KEY_COLOR_CHASSIS_BG',
+  'KEY_COLOR_MECH',
+  'KEY_COLOR_PAPER',
+  'KEY_COLOR_HOUR_TEXT',
+  'KEY_COLOR_MINUTE_TEXT',
+  'KEY_COLOR_DATE_TEXT',
+  'KEY_COLOR_TREAD_DIM',
+  'KEY_COLOR_ACCENT'
+];
+
 Pebble.addEventListener('showConfiguration', function() {
   var saved = {};
   try {
@@ -10,7 +52,13 @@ Pebble.addEventListener('showConfiguration', function() {
   } catch (e) {
     console.log('Failed to read clay-settings: ' + e);
   }
-  clay.meta.userData = { hasSavedLang: !!saved.UI_LANG };
+  var caps = getWatchCaps();
+  clay.meta.userData = {
+    hasSavedLang: !!saved.UI_LANG,
+    hasSpeaker: caps.hasSpeaker,
+    isBW: caps.isBW,
+    platform: caps.platform
+  };
   Pebble.openURL(clay.generateUrl());
 });
 
@@ -20,6 +68,18 @@ Pebble.addEventListener('webviewclosed', function(e) {
   }
   var dict = clay.getSettings(e.response, false);
   delete dict.UI_LANG;
+  var caps = getWatchCaps();
+  var i;
+  if (!caps.hasSpeaker) {
+    for (i = 0; i < SOUND_KEYS.length; i++) {
+      delete dict[SOUND_KEYS[i]];
+    }
+  }
+  if (caps.isBW) {
+    for (i = 0; i < COLOR_KEYS.length; i++) {
+      delete dict[COLOR_KEYS[i]];
+    }
+  }
   if (Object.prototype.hasOwnProperty.call(dict, 'KEY_WEEKDAY_STYLE')) {
     var wsRaw = dict.KEY_WEEKDAY_STYLE;
     var wsVal = (typeof wsRaw === 'object' && wsRaw) ? wsRaw.value : wsRaw;

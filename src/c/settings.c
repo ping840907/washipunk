@@ -18,10 +18,12 @@ static uint8_t read_u8_or_default(uint32_t key, uint8_t fallback, uint8_t min_v,
     return (uint8_t)v;
 }
 
+#ifdef PBL_COLOR
 static GColor read_color_or_default(uint32_t key, uint32_t default_hex) {
     int32_t hex = persist_exists(key) ? persist_read_int(key) : (int32_t)default_hex;
     return GColorFromHEX(hex);
 }
+#endif
 
 static void handle_bool_tuple(DictionaryIterator *iter, uint32_t key, bool *dst, bool *changed) {
     Tuple *t = dict_find(iter, key);
@@ -51,6 +53,7 @@ static void handle_u8_tuple(DictionaryIterator *iter, uint32_t key, uint8_t *dst
     }
 }
 
+#ifdef PBL_COLOR
 static void handle_color_tuple(DictionaryIterator *iter, uint32_t key, GColor *dst, bool *changed) {
     Tuple *t = dict_find(iter, key);
     if (t) {
@@ -62,6 +65,7 @@ static void handle_color_tuple(DictionaryIterator *iter, uint32_t key, GColor *d
         }
     }
 }
+#endif
 
 static void inbox_received_handler(DictionaryIterator *iter, void *context) {
     if (!iter || !s_settings) return;
@@ -84,15 +88,19 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_JP_DAIJI, &s_settings->jp_daiji, &changed);
     handle_u8_tuple(iter, MESSAGE_KEY_KEY_WEEKDAY_STYLE, &s_settings->weekday_style,
                     WEEKDAY_STYLE_ZH_LOWER, WEEKDAY_STYLE_JP, &changed);
+#ifdef PBL_SPEAKER
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_SOUND_ENABLED, &s_settings->sound_enabled, &changed);
     handle_u8_tuple(iter, MESSAGE_KEY_KEY_SOUND_VOLUME, &s_settings->sound_volume, 0, 100, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_SFX_TREAD_ENABLED, &s_settings->sfx_tread_enabled, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_SFX_GEAR_ENABLED, &s_settings->sfx_gear_enabled, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_SFX_FLIP_ENABLED, &s_settings->sfx_flip_enabled, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_FOLLOW_QUIET_TIME, &s_settings->follow_quiet_time, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_QUIET_HOURS_ENABLED, &s_settings->quiet_hours_enabled, &changed);
     handle_u8_tuple(iter, MESSAGE_KEY_KEY_QUIET_START_HOUR, &s_settings->quiet_start_hour, 0, 23, &changed);
     handle_u8_tuple(iter, MESSAGE_KEY_KEY_QUIET_END_HOUR, &s_settings->quiet_end_hour, 0, 23, &changed);
+#endif
 
+#ifdef PBL_COLOR
     handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_CHASSIS_BG, &s_settings->color_chassis_bg, &changed);
     handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_MECH, &s_settings->color_mech, &changed);
     handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_PAPER, &s_settings->color_paper, &changed);
@@ -101,6 +109,7 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
     handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_DATE_TEXT, &s_settings->color_date_text, &changed);
     handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_TREAD_DIM, &s_settings->color_tread_dim, &changed);
     handle_color_tuple(iter, MESSAGE_KEY_KEY_COLOR_ACCENT, &s_settings->color_accent, &changed);
+#endif
 
     if (changed && s_on_changed) {
         s_on_changed();
@@ -125,14 +134,17 @@ void settings_init(WatchSettings *settings, SettingsChangedCallback on_changed) 
     s_settings->month_uppercase = read_bool_or_default(MESSAGE_KEY_KEY_MONTH_UPPERCASE, true);
     s_settings->day_uppercase = read_bool_or_default(MESSAGE_KEY_KEY_DAY_UPPERCASE, false);
     s_settings->animation_enabled = read_bool_or_default(MESSAGE_KEY_KEY_ANIMATION_ENABLED, true);
+#ifdef PBL_SPEAKER
     s_settings->sound_enabled = read_bool_or_default(MESSAGE_KEY_KEY_SOUND_ENABLED, true);
     s_settings->sound_volume = read_u8_or_default(MESSAGE_KEY_KEY_SOUND_VOLUME, 20, 0, 100);
     s_settings->sfx_tread_enabled = read_bool_or_default(MESSAGE_KEY_KEY_SFX_TREAD_ENABLED, true);
     s_settings->sfx_gear_enabled = read_bool_or_default(MESSAGE_KEY_KEY_SFX_GEAR_ENABLED, true);
     s_settings->sfx_flip_enabled = read_bool_or_default(MESSAGE_KEY_KEY_SFX_FLIP_ENABLED, true);
+    s_settings->follow_quiet_time = read_bool_or_default(MESSAGE_KEY_KEY_FOLLOW_QUIET_TIME, true);
     s_settings->quiet_hours_enabled = read_bool_or_default(MESSAGE_KEY_KEY_QUIET_HOURS_ENABLED, false);
     s_settings->quiet_start_hour = read_u8_or_default(MESSAGE_KEY_KEY_QUIET_START_HOUR, 23, 0, 23);
     s_settings->quiet_end_hour = read_u8_or_default(MESSAGE_KEY_KEY_QUIET_END_HOUR, 7, 0, 23);
+#endif
     s_settings->min_slope_reverse = read_bool_or_default(MESSAGE_KEY_KEY_MIN_SLOPE_REVERSE, false);
     s_settings->use_arabic = read_bool_or_default(MESSAGE_KEY_KEY_USE_ARABIC, false);
     s_settings->min_zheng_ban = read_bool_or_default(MESSAGE_KEY_KEY_MIN_ZHENG_BAN, true);
@@ -143,6 +155,7 @@ void settings_init(WatchSettings *settings, SettingsChangedCallback on_changed) 
                                                    WEEKDAY_STYLE_ZH_LOWER,
                                                    WEEKDAY_STYLE_JP);
 
+#ifdef PBL_COLOR
     s_settings->color_chassis_bg = read_color_or_default(MESSAGE_KEY_KEY_COLOR_CHASSIS_BG, 0x000000);
     s_settings->color_mech = read_color_or_default(MESSAGE_KEY_KEY_COLOR_MECH, 0x555555);
     s_settings->color_paper = read_color_or_default(MESSAGE_KEY_KEY_COLOR_PAPER, 0xFFFFFF);
@@ -151,6 +164,7 @@ void settings_init(WatchSettings *settings, SettingsChangedCallback on_changed) 
     s_settings->color_date_text = read_color_or_default(MESSAGE_KEY_KEY_COLOR_DATE_TEXT, 0x000000);
     s_settings->color_tread_dim = read_color_or_default(MESSAGE_KEY_KEY_COLOR_TREAD_DIM, 0xAAAAAA);
     s_settings->color_accent = read_color_or_default(MESSAGE_KEY_KEY_COLOR_ACCENT, 0xFF0000);
+#endif
 
     app_message_register_inbox_received(inbox_received_handler);
     app_message_register_inbox_dropped(inbox_dropped_handler);

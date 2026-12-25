@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#ifdef PBL_COLOR
 typedef struct {
     uint8_t chassis_bg;
     uint8_t mech;
@@ -13,6 +14,7 @@ typedef struct {
     uint8_t tread_dim_text;
     uint8_t accent;
 } WatchTheme;
+#endif
 
 typedef struct {
     // Current settled or target state
@@ -42,8 +44,10 @@ typedef struct {
     uint8_t prev_plaque_face;
     uint8_t plaque_face;
 
+#ifdef PBL_COLOR
     // Color theme (ARGB8 values)
     WatchTheme theme;
+#endif
 
     // Animation progress 0..1000 (1000 = settled)
     int hour_anim_p;
