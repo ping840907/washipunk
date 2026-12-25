@@ -20,10 +20,10 @@ static int s_week_anim_dur = 380;
 
 static void fill_minute_slots(int minute, bool uppercase, bool use_nian_sa,
                               bool pad_zero, bool use_arabic, bool min_zheng_ban,
-                              bool min_ke, uint8_t out_slots[4]) {
+                              bool min_ke, bool jp_daiji, uint8_t out_slots[4]) {
     uint8_t tmp[4];
     int len = format_minute_glyphs(minute, uppercase, use_nian_sa, pad_zero,
-                                   use_arabic, min_zheng_ban, min_ke, tmp);
+                                   use_arabic, min_zheng_ban, min_ke, jp_daiji, tmp);
     int offset = 4 - len;
     for (int i = 0; i < 4; i++) {
         out_slots[i] = (i < offset) ? GLYPH_NONE : tmp[i - offset];
@@ -33,9 +33,10 @@ static void fill_minute_slots(int minute, bool uppercase, bool use_nian_sa,
 static void compute_target_state(struct tm *t, WatchDisplayState *dst) {
     bool is_24h = clock_is_24h_style();
 
+    dst->jp_daiji = s_settings.jp_daiji;
     format_hour_glyphs(t->tm_hour, is_24h, s_settings.hour_uppercase,
                        s_settings.hour_use_dian, s_settings.hour_pad_zero,
-                       s_settings.use_arabic, dst->hour);
+                       s_settings.use_arabic, dst->jp_daiji, dst->hour);
     format_weekday_glyphs(t->tm_wday, dst->week);
 
     dst->min_uppercase = s_settings.minute_uppercase;
@@ -47,14 +48,14 @@ static void compute_target_state(struct tm *t, WatchDisplayState *dst) {
     dst->min_ke = s_settings.min_ke;
     fill_minute_slots(t->tm_min, dst->min_uppercase, dst->use_nian_sa,
                       dst->min_pad_zero, dst->use_arabic, dst->min_zheng_ban,
-                      dst->min_ke, dst->min_slots);
+                      dst->min_ke, dst->jp_daiji, dst->min_slots);
     dst->plaque_face = render_plaque_target_face(s_state.plaque_face, dst->min_slots[3],
                                                  dst->min_zheng_ban, dst->min_ke);
 
     int month = t->tm_mon + 1;
     int day = t->tm_mday;
     format_date_glyphs(month, day, s_settings.month_uppercase, s_settings.day_uppercase,
-                       dst->use_arabic, dst->date);
+                       dst->use_arabic, dst->jp_daiji, dst->date);
 
     dst->theme.chassis_bg = s_settings.color_chassis_bg.argb;
     dst->theme.mech = s_settings.color_mech.argb;
@@ -212,9 +213,9 @@ static void refresh_time(struct tm *t, bool animate) {
 
         for (int i = 0; i < 3; i++) {
             int steps = render_min_belt_steps(i, s_state.min_slots[i], next_st.min_slots[i],
-                                              next_st.min_uppercase, next_st.use_nian_sa,
-                                              next_st.min_pad_zero, next_st.use_arabic,
-                                              next_st.min_zheng_ban);
+                                              next_st.min_uppercase, next_st.jp_daiji,
+                                              next_st.use_nian_sa, next_st.min_pad_zero,
+                                              next_st.use_arabic, next_st.min_zheng_ban);
             if (steps > 0) {
                 int dur = 380 + (steps - 1) * 180;
                 if (dur > 2000) dur = 2000;

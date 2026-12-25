@@ -15,10 +15,10 @@ FONT_H = FONT_DIR / "GenRyuMin2TW-H.otf"
 
 # Each atlas specification:
 # (id_prefix, filename, glyph_list, width, height, font_path, font_px, rotate_cw_deg, thresholds)
-HOUR_GLYPHS = list("零壹貳參肆伍陸柒捌玖拾時點〇一二三四五六七八九十") + list("0123456789")
+HOUR_GLYPHS = list("零壹貳參肆伍陸柒捌玖拾時點〇一二三四五六七八九十") + list("0123456789") + list("壱弐参漆")
 WEEK_GLYPHS = list("週一二三四五六日")
-MIN_GLYPHS = list("〇一二三四五六七八九十廿卅分整半刻零壹貳參肆伍陸柒捌玖拾") + list("0123456789")
-DATE_GLYPHS = list("〇一二三四五六七八九十廿卅零壹貳參肆伍陸柒捌玖拾月日") + list("0123456789")
+MIN_GLYPHS = list("〇一二三四五六七八九十廿卅分整半刻零壹貳參肆伍陸柒捌玖拾") + list("0123456789") + list("壱弐参漆")
+DATE_GLYPHS = list("〇一二三四五六七八九十廿卅零壹貳參肆伍陸柒捌玖拾月日") + list("0123456789") + list("壱弐参漆")
 
 ATLAS_SPECS = [
     (
@@ -92,6 +92,10 @@ CHAR_NAMES = {
     "捌": "U8",
     "玖": "U9",
     "拾": "U10",
+    "壱": "J1",
+    "弐": "J2",
+    "参": "J3",
+    "漆": "J7",
     "時": "SHI",
     "點": "DIAN",
     "分": "FEN",

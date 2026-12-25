@@ -1,13 +1,31 @@
 [
   {
     "type": "heading",
-    "defaultValue": "時律・和紙履帶 設定"
+    "id": "heading_title",
+    "defaultValue": "時律・機械履帶 設定"
+  },
+  {
+    "type": "section",
+    "items": [
+      {
+        "type": "select",
+        "messageKey": "UI_LANG",
+        "defaultValue": "zh",
+        "label": "設定介面語言",
+        "options": [
+          { "label": "繁體中文", "value": "zh" },
+          { "label": "English", "value": "en" },
+          { "label": "日本語", "value": "ja" }
+        ]
+      }
+    ]
   },
   {
     "type": "section",
     "items": [
       {
         "type": "heading",
+        "id": "heading_colors",
         "defaultValue": "調色"
       },
       {
@@ -30,7 +48,7 @@
         "type": "color",
         "messageKey": "KEY_COLOR_PAPER",
         "defaultValue": "FFFFFF",
-        "label": "和紙零件底色",
+        "label": "字塊與履帶底色",
         "sunlight": true,
         "allowGray": true
       },
@@ -70,7 +88,7 @@
         "type": "color",
         "messageKey": "KEY_COLOR_ACCENT",
         "defaultValue": "FF0000",
-        "label": "點綴色（指針／紅寶石軸承）",
+        "label": "點綴色（指針／軸心）",
         "sunlight": true,
         "allowGray": true
       }
@@ -81,13 +99,14 @@
     "items": [
       {
         "type": "heading",
+        "id": "heading_numerals",
         "defaultValue": "數字字樣"
       },
       {
         "type": "toggle",
         "messageKey": "KEY_USE_ARABIC",
         "label": "使用阿拉伯數字（源流明體）",
-        "description": "關閉時使用中文數字並展開下方中文專用選項；開啟後改以源流明體阿拉伯數字顯示並自動收折。",
+        "description": "關閉時使用漢字數字並展開下方漢字專用選項；開啟後改以源流明體阿拉伯數字顯示並自動收折。",
         "defaultValue": false
       },
       {
@@ -119,6 +138,13 @@
         "messageKey": "KEY_DAY_UPPERCASE",
         "label": "日期使用大寫（壹貳參）",
         "defaultValue": false
+      },
+      {
+        "type": "toggle",
+        "messageKey": "KEY_JP_DAIJI",
+        "label": "大寫改用日文漢字（壱弐参漆）",
+        "description": "將大寫數字中的「壹、貳、參、柒」替換為日文大字「壱、弐、参、漆」（僅在開啟任一大寫選項時顯示）。",
+        "defaultValue": false
       }
     ]
   },
@@ -127,6 +153,7 @@
     "items": [
       {
         "type": "heading",
+        "id": "heading_format",
         "defaultValue": "時間格式與版面"
       },
       {
@@ -174,6 +201,7 @@
     "items": [
       {
         "type": "heading",
+        "id": "heading_anim",
         "defaultValue": "動畫與機械音效"
       },
       {
@@ -204,7 +232,7 @@
         "type": "toggle",
         "messageKey": "KEY_SFX_TREAD_ENABLED",
         "label": "履帶滾動聲",
-        "description": "分鐘與星期和紙履帶捲動時播放輕柔紙帶滾動聲。",
+        "description": "分鐘與星期履帶捲動時播放輕柔的履帶滾動聲。",
         "defaultValue": true
       },
       {
@@ -250,6 +278,7 @@
   },
   {
     "type": "submit",
+    "id": "btn_submit",
     "defaultValue": "儲存設定"
   }
 ]

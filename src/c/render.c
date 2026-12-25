@@ -513,9 +513,9 @@ static void draw_mechanical_chassis(uint8_t *fb_data, int stride,
     for (int i = 0; i < 3; i++) {
         if (state->min_anim_p[i] < 1000) {
             int steps = render_min_belt_steps(i, state->prev_min_slots[i], state->min_slots[i],
-                                              state->min_uppercase, state->use_nian_sa,
-                                              state->min_pad_zero, state->use_arabic,
-                                              state->min_zheng_ban);
+                                              state->min_uppercase, state->jp_daiji,
+                                              state->use_nian_sa, state->min_pad_zero,
+                                              state->use_arabic, state->min_zheng_ban);
             if (steps > 0) {
                 gear_rot += (state->min_anim_p[i] * 5460 * steps) / 1000;
             }
@@ -1223,7 +1223,7 @@ static void draw_weekday_tread(uint8_t *fb_data, int stride,
 
 // ==================== Middle 4 Individual Slanted Minute Belts ====================
 
-static uint8_t min_digit_glyph(int d, bool uppercase) {
+static uint8_t min_digit_glyph(int d, bool uppercase, bool jp_daiji) {
     static const uint8_t upper[11] = {
         MIN_U0, MIN_U1, MIN_U2, MIN_U3, MIN_U4,
         MIN_U5, MIN_U6, MIN_U7, MIN_U8, MIN_U9, MIN_U10
@@ -1232,10 +1232,17 @@ static uint8_t min_digit_glyph(int d, bool uppercase) {
         MIN_L0, MIN_L1, MIN_L2, MIN_L3, MIN_L4,
         MIN_L5, MIN_L6, MIN_L7, MIN_L8, MIN_L9, MIN_L10
     };
-    return uppercase ? upper[d] : lower[d];
+    if (!uppercase) return lower[d];
+    if (jp_daiji) {
+        if (d == 1) return MIN_J1;
+        if (d == 2) return MIN_J2;
+        if (d == 3) return MIN_J3;
+        if (d == 7) return MIN_J7;
+    }
+    return upper[d];
 }
 
-static int get_belt_track(int belt_idx, bool uppercase, bool use_nian_sa,
+static int get_belt_track(int belt_idx, bool uppercase, bool jp_daiji, bool use_nian_sa,
                           bool pad_zero, bool use_arabic, bool min_zheng_ban, uint8_t seq[16]) {
     if (belt_idx == 3) {
         seq[0] = MIN_FEN;
@@ -1271,23 +1278,23 @@ static int get_belt_track(int belt_idx, bool uppercase, bool use_nian_sa,
     }
     if (belt_idx == 0) {
         seq[0] = GLYPH_NONE;
-        seq[1] = min_digit_glyph(2, uppercase);
-        seq[2] = min_digit_glyph(3, uppercase);
-        seq[3] = min_digit_glyph(4, uppercase);
-        seq[4] = min_digit_glyph(5, uppercase);
+        seq[1] = min_digit_glyph(2, uppercase, jp_daiji);
+        seq[2] = min_digit_glyph(3, uppercase, jp_daiji);
+        seq[3] = min_digit_glyph(4, uppercase, jp_daiji);
+        seq[4] = min_digit_glyph(5, uppercase, jp_daiji);
         return 5;
     }
     if (belt_idx == 1) {
         int pos = 0;
         seq[pos++] = GLYPH_NONE;
         if (pad_zero) {
-            seq[pos++] = min_digit_glyph(0, uppercase);
+            seq[pos++] = min_digit_glyph(0, uppercase, jp_daiji);
         }
-        seq[pos++] = min_digit_glyph(10, uppercase);
-        seq[pos++] = use_nian_sa ? MIN_NIAN : min_digit_glyph(2, uppercase);
-        seq[pos++] = use_nian_sa ? MIN_SA   : min_digit_glyph(3, uppercase);
-        seq[pos++] = min_digit_glyph(4, uppercase);
-        seq[pos++] = min_digit_glyph(5, uppercase);
+        seq[pos++] = min_digit_glyph(10, uppercase, jp_daiji);
+        seq[pos++] = use_nian_sa ? MIN_NIAN : min_digit_glyph(2, uppercase, jp_daiji);
+        seq[pos++] = use_nian_sa ? MIN_SA   : min_digit_glyph(3, uppercase, jp_daiji);
+        seq[pos++] = min_digit_glyph(4, uppercase, jp_daiji);
+        seq[pos++] = min_digit_glyph(5, uppercase, jp_daiji);
         return pos;
     }
     int len = 0;
@@ -1295,7 +1302,7 @@ static int get_belt_track(int belt_idx, bool uppercase, bool use_nian_sa,
         seq[len++] = GLYPH_NONE;
     }
     for (int i = 0; i <= 10; i++) {
-        seq[len++] = min_digit_glyph(i, uppercase);
+        seq[len++] = min_digit_glyph(i, uppercase, jp_daiji);
     }
     if (use_nian_sa) {
         seq[len++] = MIN_NIAN;
@@ -1312,12 +1319,12 @@ static int find_in_track(const uint8_t *seq, int len, uint8_t glyph) {
 }
 
 int render_min_belt_steps(int belt_idx, uint8_t prev_g, uint8_t curr_g,
-                          bool uppercase, bool use_nian_sa,
+                          bool uppercase, bool jp_daiji, bool use_nian_sa,
                           bool pad_zero, bool use_arabic, bool min_zheng_ban) {
     if (belt_idx == 3 || prev_g == curr_g) return 0;
 
     uint8_t seq[16];
-    int len = get_belt_track(belt_idx, uppercase, use_nian_sa, pad_zero,
+    int len = get_belt_track(belt_idx, uppercase, jp_daiji, use_nian_sa, pad_zero,
                              use_arabic, min_zheng_ban, seq);
     int idx_prev = find_in_track(seq, len, prev_g);
     int idx_curr = find_in_track(seq, len, curr_g);
@@ -2156,11 +2163,11 @@ static void draw_single_slanted_belt(uint8_t *fb_data, int stride,
                                      const ResolvedTheme *rt, int sin_fp,
                                      int belt_idx, int belt_cx,
                                      uint8_t prev_g, uint8_t curr_g,
-                                     bool uppercase, bool use_nian_sa,
+                                     bool uppercase, bool jp_daiji, bool use_nian_sa,
                                      bool pad_zero, bool use_arabic,
                                      bool min_zheng_ban, int anim_p) {
     uint8_t seq[16];
-    int len = get_belt_track(belt_idx, uppercase, use_nian_sa, pad_zero,
+    int len = get_belt_track(belt_idx, uppercase, jp_daiji, use_nian_sa, pad_zero,
                              use_arabic, min_zheng_ban, seq);
     int idx_curr = find_in_track(seq, len, curr_g);
     int steps = 0;
@@ -2279,9 +2286,10 @@ static void draw_minute_treads(uint8_t *fb_data, int stride,
     for (int i = 0; i < 3; i++) {
         draw_single_slanted_belt(fb_data, stride, rt, sin_fp, i, belt_cx[i],
                                  state->prev_min_slots[i], state->min_slots[i],
-                                 state->min_uppercase, state->use_nian_sa,
-                                 state->min_pad_zero, state->use_arabic,
-                                 state->min_zheng_ban, state->min_anim_p[i]);
+                                 state->min_uppercase, state->jp_daiji,
+                                 state->use_nian_sa, state->min_pad_zero,
+                                 state->use_arabic, state->min_zheng_ban,
+                                 state->min_anim_p[i]);
     }
 
     // 2. Linkage end-pivot bosses on the 3 left tracks' rollers

@@ -24,6 +24,7 @@ typedef struct {
     bool use_arabic;
     bool min_zheng_ban;
     bool min_ke;
+    bool jp_daiji;
 
     GColor color_chassis_bg;
     GColor color_mech;

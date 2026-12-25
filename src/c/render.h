@@ -29,6 +29,7 @@ typedef struct {
 
     // Minute formatting context for per-belt circular neighbor lookup
     bool min_uppercase;
+    bool jp_daiji;
     bool use_nian_sa;
     bool min_pad_zero;
     bool min_slope_reverse;
@@ -54,7 +55,7 @@ bool render_init(void);
 void render_deinit(void);
 int render_week_belt_steps(uint8_t prev_day_glyph, uint8_t curr_day_glyph);
 int render_min_belt_steps(int belt_idx, uint8_t prev_g, uint8_t curr_g,
-                          bool uppercase, bool use_nian_sa,
+                          bool uppercase, bool jp_daiji, bool use_nian_sa,
                           bool pad_zero, bool use_arabic, bool min_zheng_ban);
 #define PLAQUE_RETRACT_MS 110
 #define PLAQUE_STEP_MS    340

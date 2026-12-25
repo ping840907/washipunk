@@ -1,7 +1,7 @@
 #include "time_format.h"
 #include "glyph_atlas.h"
 
-static uint8_t hour_digit(int d, bool uppercase) {
+static uint8_t hour_digit(int d, bool uppercase, bool jp_daiji) {
     static const uint8_t upper[11] = {
         HOUR_U0, HOUR_U1, HOUR_U2, HOUR_U3, HOUR_U4,
         HOUR_U5, HOUR_U6, HOUR_U7, HOUR_U8, HOUR_U9, HOUR_U10
@@ -10,7 +10,14 @@ static uint8_t hour_digit(int d, bool uppercase) {
         HOUR_L0, HOUR_L1, HOUR_L2, HOUR_L3, HOUR_L4,
         HOUR_L5, HOUR_L6, HOUR_L7, HOUR_L8, HOUR_L9, HOUR_L10
     };
-    return uppercase ? upper[d] : lower[d];
+    if (!uppercase) return lower[d];
+    if (jp_daiji) {
+        if (d == 1) return HOUR_J1;
+        if (d == 2) return HOUR_J2;
+        if (d == 3) return HOUR_J3;
+        if (d == 7) return HOUR_J7;
+    }
+    return upper[d];
 }
 
 static uint8_t hour_arabic(int d) {
@@ -21,7 +28,7 @@ static uint8_t hour_arabic(int d) {
     return map[d];
 }
 
-static uint8_t min_digit(int d, bool uppercase) {
+static uint8_t min_digit(int d, bool uppercase, bool jp_daiji) {
     static const uint8_t upper[11] = {
         MIN_U0, MIN_U1, MIN_U2, MIN_U3, MIN_U4,
         MIN_U5, MIN_U6, MIN_U7, MIN_U8, MIN_U9, MIN_U10
@@ -30,7 +37,14 @@ static uint8_t min_digit(int d, bool uppercase) {
         MIN_L0, MIN_L1, MIN_L2, MIN_L3, MIN_L4,
         MIN_L5, MIN_L6, MIN_L7, MIN_L8, MIN_L9, MIN_L10
     };
-    return uppercase ? upper[d] : lower[d];
+    if (!uppercase) return lower[d];
+    if (jp_daiji) {
+        if (d == 1) return MIN_J1;
+        if (d == 2) return MIN_J2;
+        if (d == 3) return MIN_J3;
+        if (d == 7) return MIN_J7;
+    }
+    return upper[d];
 }
 
 static uint8_t min_arabic(int d) {
@@ -41,7 +55,7 @@ static uint8_t min_arabic(int d) {
     return map[d];
 }
 
-static uint8_t date_digit(int d, bool uppercase) {
+static uint8_t date_digit(int d, bool uppercase, bool jp_daiji) {
     static const uint8_t upper[11] = {
         DATE_U0, DATE_U1, DATE_U2, DATE_U3, DATE_U4,
         DATE_U5, DATE_U6, DATE_U7, DATE_U8, DATE_U9, DATE_U10
@@ -50,7 +64,14 @@ static uint8_t date_digit(int d, bool uppercase) {
         DATE_L0, DATE_L1, DATE_L2, DATE_L3, DATE_L4,
         DATE_L5, DATE_L6, DATE_L7, DATE_L8, DATE_L9, DATE_L10
     };
-    return uppercase ? upper[d] : lower[d];
+    if (!uppercase) return lower[d];
+    if (jp_daiji) {
+        if (d == 1) return DATE_J1;
+        if (d == 2) return DATE_J2;
+        if (d == 3) return DATE_J3;
+        if (d == 7) return DATE_J7;
+    }
+    return upper[d];
 }
 
 static uint8_t date_arabic(int d) {
@@ -62,7 +83,8 @@ static uint8_t date_arabic(int d) {
 }
 
 void format_hour_glyphs(int tm_hour, bool is_24h, bool uppercase,
-                        bool use_dian, bool pad_zero, bool use_arabic, uint8_t out[3]) {
+                        bool use_dian, bool pad_zero, bool use_arabic,
+                        bool jp_daiji, uint8_t out[3]) {
     out[0] = GLYPH_NONE;
     out[1] = GLYPH_NONE;
     out[2] = GLYPH_NONE;
@@ -96,18 +118,18 @@ void format_hour_glyphs(int tm_hour, bool is_24h, bool uppercase,
         return;
     }
 
-    uint8_t ten = hour_digit(10, uppercase);
+    uint8_t ten = hour_digit(10, uppercase, jp_daiji);
 
     if (h == 0) {
-        out[0] = hour_digit(0, uppercase);
+        out[0] = hour_digit(0, uppercase, jp_daiji);
         out[1] = unit;
     } else if (h <= 9) {
         if (pad_zero) {
-            out[0] = hour_digit(0, uppercase);
-            out[1] = hour_digit(h, uppercase);
+            out[0] = hour_digit(0, uppercase, jp_daiji);
+            out[1] = hour_digit(h, uppercase, jp_daiji);
             out[2] = unit;
         } else {
-            out[0] = hour_digit(h, uppercase);
+            out[0] = hour_digit(h, uppercase, jp_daiji);
             out[1] = unit;
         }
     } else if (h == 10) {
@@ -115,17 +137,17 @@ void format_hour_glyphs(int tm_hour, bool is_24h, bool uppercase,
         out[1] = unit;
     } else if (h <= 19) {
         out[0] = ten;
-        out[1] = hour_digit(h % 10, uppercase);
+        out[1] = hour_digit(h % 10, uppercase, jp_daiji);
         out[2] = unit;
     } else if (h == 20) {
-        out[0] = hour_digit(2, uppercase);
+        out[0] = hour_digit(2, uppercase, jp_daiji);
         out[1] = ten;
         out[2] = unit;
     } else {
         // 21..23: drop 時/點 to stay within 3 characters
-        out[0] = hour_digit(2, uppercase);
+        out[0] = hour_digit(2, uppercase, jp_daiji);
         out[1] = ten;
-        out[2] = hour_digit(h % 10, uppercase);
+        out[2] = hour_digit(h % 10, uppercase, jp_daiji);
     }
 }
 
@@ -141,7 +163,7 @@ void format_weekday_glyphs(int tm_wday, uint8_t out[2]) {
 
 int format_minute_glyphs(int minute, bool uppercase, bool use_nian_sa,
                          bool pad_zero, bool use_arabic, bool min_zheng_ban,
-                         bool min_ke, uint8_t out[4]) {
+                         bool min_ke, bool jp_daiji, uint8_t out[4]) {
     for (int i = 0; i < 4; i++) out[i] = GLYPH_NONE;
 
     int m = minute % 60;
@@ -160,7 +182,7 @@ int format_minute_glyphs(int minute, bool uppercase, bool use_nian_sa,
 
     if (min_ke && (m == 15 || m == 45)) {
         int q = (m == 15) ? 1 : 3;
-        out[0] = use_arabic ? min_arabic(q) : min_digit(q, uppercase);
+        out[0] = use_arabic ? min_arabic(q) : min_digit(q, uppercase, jp_daiji);
         out[1] = MIN_KE;
         return 2;
     }
@@ -189,27 +211,27 @@ int format_minute_glyphs(int minute, bool uppercase, bool use_nian_sa,
         }
     }
 
-    uint8_t ten = min_digit(10, uppercase);
+    uint8_t ten = min_digit(10, uppercase, jp_daiji);
     int len = 0;
 
     if (m == 0 || m == 10) {
-        out[0] = min_digit(m, uppercase);
+        out[0] = min_digit(m, uppercase, jp_daiji);
         out[1] = MIN_FEN;
         len = 2;
     } else if (m <= 9) {
         if (pad_zero) {
-            out[0] = min_digit(0, uppercase);
-            out[1] = min_digit(m, uppercase);
+            out[0] = min_digit(0, uppercase, jp_daiji);
+            out[1] = min_digit(m, uppercase, jp_daiji);
             out[2] = MIN_FEN;
             len = 3;
         } else {
-            out[0] = min_digit(m, uppercase);
+            out[0] = min_digit(m, uppercase, jp_daiji);
             out[1] = MIN_FEN;
             len = 2;
         }
     } else if (m <= 19) {
         out[0] = ten;
-        out[1] = min_digit(m % 10, uppercase);
+        out[1] = min_digit(m % 10, uppercase, jp_daiji);
         out[2] = MIN_FEN;
         len = 3;
     } else {
@@ -223,20 +245,20 @@ int format_minute_glyphs(int minute, bool uppercase, bool use_nian_sa,
                 len = 2;
             } else {
                 out[0] = abbr;
-                out[1] = min_digit(o, uppercase);
+                out[1] = min_digit(o, uppercase, jp_daiji);
                 out[2] = MIN_FEN;
                 len = 3;
             }
         } else {
             if (o == 0) {
-                out[0] = min_digit(t, uppercase);
+                out[0] = min_digit(t, uppercase, jp_daiji);
                 out[1] = ten;
                 out[2] = MIN_FEN;
                 len = 3;
             } else {
-                out[0] = min_digit(t, uppercase);
+                out[0] = min_digit(t, uppercase, jp_daiji);
                 out[1] = ten;
-                out[2] = min_digit(o, uppercase);
+                out[2] = min_digit(o, uppercase, jp_daiji);
                 out[3] = MIN_FEN;
                 len = 4;
             }
@@ -246,7 +268,7 @@ int format_minute_glyphs(int minute, bool uppercase, bool use_nian_sa,
 }
 
 int format_date_glyphs(int month, int day, bool month_upper, bool day_upper,
-                       bool use_arabic, uint8_t out[7]) {
+                       bool use_arabic, bool jp_daiji, uint8_t out[7]) {
     for (int i = 0; i < 7; i++) out[i] = GLYPH_NONE;
 
     int pos = 0;
@@ -270,25 +292,25 @@ int format_date_glyphs(int month, int day, bool month_upper, bool day_upper,
     }
 
     if (month <= 10) {
-        out[pos++] = date_digit(month, month_upper);
+        out[pos++] = date_digit(month, month_upper, jp_daiji);
     } else {
-        out[pos++] = date_digit(10, month_upper);
-        out[pos++] = date_digit(month % 10, month_upper);
+        out[pos++] = date_digit(10, month_upper, jp_daiji);
+        out[pos++] = date_digit(month % 10, month_upper, jp_daiji);
     }
     out[pos++] = DATE_YUE;
 
     if (day <= 10) {
-        out[pos++] = date_digit(day, day_upper);
+        out[pos++] = date_digit(day, day_upper, jp_daiji);
     } else if (day <= 19) {
-        out[pos++] = date_digit(10, day_upper);
-        out[pos++] = date_digit(day % 10, day_upper);
+        out[pos++] = date_digit(10, day_upper, jp_daiji);
+        out[pos++] = date_digit(day % 10, day_upper, jp_daiji);
     } else {
         int t = day / 10;
         int o = day % 10;
-        out[pos++] = date_digit(t, day_upper);
-        out[pos++] = date_digit(10, day_upper);
+        out[pos++] = date_digit(t, day_upper, jp_daiji);
+        out[pos++] = date_digit(10, day_upper, jp_daiji);
         if (o != 0) {
-            out[pos++] = date_digit(o, day_upper);
+            out[pos++] = date_digit(o, day_upper, jp_daiji);
         }
     }
     out[pos++] = DATE_RI;
