@@ -531,7 +531,9 @@ static void draw_mechanical_chassis(uint8_t *fb_data, int stride,
         gear_rot += (state->hour_anim_p * 8192) / 1000;
     }
     if (state->week_anim_p < 1000) {
-        int wsteps = render_week_belt_steps(state->prev_week[1], state->week[1]);
+        int wsteps = render_week_belt_steps(state->prev_week[1], state->week[1],
+                                            state->jp_weekday, state->week_uppercase,
+                                            state->jp_daiji);
         if (wsteps > 0) {
             gear_rot += (state->week_anim_p * 5460 * wsteps) / 1000;
         }
@@ -1089,35 +1091,60 @@ static void draw_hour_section(uint8_t *fb_data, int stride,
 
 // ==================== Top-Right Weekday Vertical Belt ====================
 
-static const uint8_t WEEK_TRACK[7] = {
+static const uint8_t WEEK_TRACK_ZH_LOWER[7] = {
     WEEK_RI, WEEK_L1, WEEK_L2, WEEK_L3, WEEK_L4, WEEK_L5, WEEK_L6
 };
 
-static int find_in_week_track(uint8_t day_glyph) {
+static const uint8_t WEEK_TRACK_ZH_UPPER[7] = {
+    WEEK_RI, WEEK_U1, WEEK_U2, WEEK_U3, WEEK_U4, WEEK_U5, WEEK_U6
+};
+
+static const uint8_t WEEK_TRACK_ZH_UPPER_JP[7] = {
+    WEEK_RI, WEEK_J1, WEEK_J2, WEEK_J3, WEEK_U4, WEEK_U5, WEEK_U6
+};
+
+static const uint8_t WEEK_TRACK_JP[7] = {
+    WEEK_RI, WEEK_YUE, WEEK_HUO, WEEK_SHUI, WEEK_MU, WEEK_JIN, WEEK_TU
+};
+
+static const uint8_t *get_week_track(bool jp_weekday, bool week_uppercase, bool jp_daiji) {
+    if (jp_weekday) return WEEK_TRACK_JP;
+    if (!week_uppercase) return WEEK_TRACK_ZH_LOWER;
+    return jp_daiji ? WEEK_TRACK_ZH_UPPER_JP : WEEK_TRACK_ZH_UPPER;
+}
+
+static int find_in_week_track(uint8_t day_glyph, bool jp_weekday,
+                              bool week_uppercase, bool jp_daiji) {
+    const uint8_t *track = get_week_track(jp_weekday, week_uppercase, jp_daiji);
     for (int i = 0; i < 7; i++) {
-        if (WEEK_TRACK[i] == day_glyph) return i;
+        if (track[i] == day_glyph) return i;
     }
     return 0;
 }
 
-int render_week_belt_steps(uint8_t prev_day_glyph, uint8_t curr_day_glyph) {
+int render_week_belt_steps(uint8_t prev_day_glyph, uint8_t curr_day_glyph,
+                           bool jp_weekday, bool week_uppercase, bool jp_daiji) {
     if (prev_day_glyph == curr_day_glyph) return 0;
-    int idx_prev = find_in_week_track(prev_day_glyph);
-    int idx_curr = find_in_week_track(curr_day_glyph);
+    int idx_prev = find_in_week_track(prev_day_glyph, jp_weekday, week_uppercase, jp_daiji);
+    int idx_curr = find_in_week_track(curr_day_glyph, jp_weekday, week_uppercase, jp_daiji);
     return (idx_curr - idx_prev + 7) % 7;
 }
 
 static void draw_weekday_tread(uint8_t *fb_data, int stride,
                                const WatchDisplayState *state,
                                const ResolvedTheme *rt) {
+    const bool jp = state->jp_weekday;
+    const bool wu = state->week_uppercase;
+    const bool jd = state->jp_daiji;
+    const uint8_t *track = get_week_track(jp, wu, jd);
     const int belt_x0 = 161;
     const int belt_x1 = 193;
     const int belt_y0 = 9;
     const int belt_y1 = 69;
-    const int win_y0 = 15;
-    const int win_y1 = 63;
+    const int win_y0 = jp ? 23 : 15;
+    const int win_y1 = jp ? 55 : 63;
     const int glyph_x = 166;
-    const int week_pitch = 48;
+    const int week_pitch = jp ? 32 : 48;
 
     fb_fill_rect(fb_data, stride, belt_x0 + 2, belt_y0, belt_x1 - belt_x0, belt_y1 - belt_y0, GColorBlackARGB8);
 
@@ -1151,7 +1178,7 @@ static void draw_weekday_tread(uint8_t *fb_data, int stride,
     fb_fill_rect(fb_data, stride, belt_x0 - 1, belt_y0, 1, belt_y1 - belt_y0, rt->mech);
     fb_fill_rect(fb_data, stride, belt_x1, belt_y0, 1, belt_y1 - belt_y0, rt->mech);
 
-    int steps = render_week_belt_steps(state->prev_week[1], state->week[1]);
+    int steps = render_week_belt_steps(state->prev_week[1], state->week[1], jp, wu, jd);
     int offset_y = calc_unidir_offset(steps, week_pitch, state->week_anim_p);
 
     for (int py = belt_y0; py < belt_y1; py++) {
@@ -1163,38 +1190,63 @@ static void draw_weekday_tread(uint8_t *fb_data, int stride,
         }
     }
 
-    int idx_curr = find_in_week_track(state->week[1]);
+    int idx_curr = find_in_week_track(state->week[1], jp, wu, jd);
     int center_rel = -(offset_y / week_pitch);
 
     for (int rel = center_rel - 2; rel <= center_rel + 2; rel++) {
         int base_y = offset_y + rel * week_pitch;
-        int zhou_cy = 27 + base_y;
-        int day_cy = 51 + base_y;
         int seq_idx = ((idx_curr + rel) % 7 + 7) % 7;
 
-        uint8_t glyphs[2] = { WEEK_ZHOU, WEEK_TRACK[seq_idx] };
-        int cys[2] = { zhou_cy, day_cy };
-        for (int g = 0; g < 2; g++) {
+        int glyph_count;
+        uint8_t glyphs[2];
+        int cys[2];
+        if (jp) {
+            glyph_count = 1;
+            glyphs[0] = track[seq_idx];
+            cys[0] = 39 + base_y;
+        } else {
+            glyph_count = 2;
+            glyphs[0] = WEEK_ZHOU;
+            glyphs[1] = track[seq_idx];
+            cys[0] = 27 + base_y;
+            cys[1] = 51 + base_y;
+        }
+
+        for (int g = 0; g < glyph_count; g++) {
             int gy = cys[g] - WEEK_GLYPH_H / 2;
             if (gy + WEEK_GLYPH_H <= belt_y0 || gy >= belt_y1) continue;
-            // Top roller shadow zone: deep (belt_y0..+2) + mid (+2..win_y0)
+            // Top roller shadow zone: deep (belt_y0..+2) + mid (+2..+6)
             blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
                             glyph_x, gy, WEEK_GLYPH_H,
                             belt_x0 + 3, belt_y0, belt_x1 - 3, belt_y0 + 2,
                             &rt->tread_dim_shadow_ink[1], true);
             blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
                             glyph_x, gy, WEEK_GLYPH_H,
-                            belt_x0 + 3, belt_y0 + 2, belt_x1 - 3, win_y0,
+                            belt_x0 + 3, belt_y0 + 2, belt_x1 - 3, belt_y0 + 6,
                             &rt->tread_dim_shadow_ink[0], true);
+            // Non-shadow dimmed zone above reading window (JP mode)
+            if (win_y0 > belt_y0 + 6) {
+                blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
+                                glyph_x, gy, WEEK_GLYPH_H,
+                                belt_x0 + 3, belt_y0 + 6, belt_x1 - 3, win_y0,
+                                &rt->tread_dim_ink, true);
+            }
             // Center active reading window
             blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
                             glyph_x, gy, WEEK_GLYPH_H,
                             belt_x0 + 3, win_y0, belt_x1 - 3, win_y1,
                             &rt->date_ink[0], false);
-            // Bottom roller shadow zone: mid (win_y1..belt_y1-2) + deep (belt_y1-2..belt_y1)
+            // Non-shadow dimmed zone below reading window (JP mode)
+            if (belt_y1 - 6 > win_y1) {
+                blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
+                                glyph_x, gy, WEEK_GLYPH_H,
+                                belt_x0 + 3, win_y1, belt_x1 - 3, belt_y1 - 6,
+                                &rt->tread_dim_ink, true);
+            }
+            // Bottom roller shadow zone: mid (belt_y1-6..belt_y1-2) + deep (belt_y1-2..belt_y1)
             blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
                             glyph_x, gy, WEEK_GLYPH_H,
-                            belt_x0 + 3, win_y1, belt_x1 - 3, belt_y1 - 2,
+                            belt_x0 + 3, belt_y1 - 6, belt_x1 - 3, belt_y1 - 2,
                             &rt->tread_dim_shadow_ink[0], true);
             blit_glyph_2bit(fb_data, stride, &s_week_atlas, glyphs[g],
                             glyph_x, gy, WEEK_GLYPH_H,
@@ -1202,7 +1254,7 @@ static void draw_weekday_tread(uint8_t *fb_data, int stride,
                             &rt->tread_dim_shadow_ink[1], true);
         }
 
-        int sep_y = 15 + base_y;
+        int sep_y = (jp ? 23 : 15) + base_y;
         if (sep_y >= belt_y0 && sep_y < belt_y1) {
             fb_fill_rect(fb_data, stride, 173, sep_y, 8, 1, rt->date_ink[0].dim);
         }

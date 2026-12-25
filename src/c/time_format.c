@@ -151,14 +151,33 @@ void format_hour_glyphs(int tm_hour, bool is_24h, bool uppercase,
     }
 }
 
-void format_weekday_glyphs(int tm_wday, uint8_t out[2]) {
-    static const uint8_t wday_map[7] = {
+void format_weekday_glyphs(int tm_wday, bool jp_weekday, bool week_uppercase,
+                           bool jp_daiji, uint8_t out[2]) {
+    static const uint8_t wday_zh_lower[7] = {
         WEEK_RI, WEEK_L1, WEEK_L2, WEEK_L3, WEEK_L4, WEEK_L5, WEEK_L6
+    };
+    static const uint8_t wday_zh_upper[7] = {
+        WEEK_RI, WEEK_U1, WEEK_U2, WEEK_U3, WEEK_U4, WEEK_U5, WEEK_U6
+    };
+    static const uint8_t wday_zh_upper_jp[7] = {
+        WEEK_RI, WEEK_J1, WEEK_J2, WEEK_J3, WEEK_U4, WEEK_U5, WEEK_U6
+    };
+    static const uint8_t wday_jp[7] = {
+        WEEK_RI, WEEK_YUE, WEEK_HUO, WEEK_SHUI, WEEK_MU, WEEK_JIN, WEEK_TU
     };
     int idx = tm_wday % 7;
     if (idx < 0) idx += 7;
-    out[0] = WEEK_ZHOU;
-    out[1] = wday_map[idx];
+    if (jp_weekday) {
+        out[0] = GLYPH_NONE;
+        out[1] = wday_jp[idx];
+    } else {
+        out[0] = WEEK_ZHOU;
+        if (!week_uppercase) {
+            out[1] = wday_zh_lower[idx];
+        } else {
+            out[1] = jp_daiji ? wday_zh_upper_jp[idx] : wday_zh_upper[idx];
+        }
+    }
 }
 
 int format_minute_glyphs(int minute, bool uppercase, bool use_nian_sa,

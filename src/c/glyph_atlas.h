@@ -56,7 +56,7 @@ typedef enum {
 #define WEEK_GLYPH_H 22
 #define WEEK_GLYPH_STRIDE 6
 #define WEEK_GLYPH_BYTES 132
-#define WEEK_GLYPH_COUNT 8
+#define WEEK_GLYPH_COUNT 23
 
 typedef enum {
     WEEK_ZHOU = 0,
@@ -67,6 +67,21 @@ typedef enum {
     WEEK_L5 = 5,
     WEEK_L6 = 6,
     WEEK_RI = 7,
+    WEEK_YUE = 8,
+    WEEK_HUO = 9,
+    WEEK_SHUI = 10,
+    WEEK_MU = 11,
+    WEEK_JIN = 12,
+    WEEK_TU = 13,
+    WEEK_U1 = 14,
+    WEEK_U2 = 15,
+    WEEK_U3 = 16,
+    WEEK_U4 = 17,
+    WEEK_U5 = 18,
+    WEEK_U6 = 19,
+    WEEK_J1 = 20,
+    WEEK_J2 = 21,
+    WEEK_J3 = 22,
 } WeekGlyphId;
 
 #define MIN_GLYPH_W 30

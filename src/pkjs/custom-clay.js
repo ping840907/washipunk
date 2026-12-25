@@ -46,6 +46,14 @@ module.exports = function(minified) {
           '於 15 分（:15）與 45 分（:45）將分字銘牌翻轉為「刻」，顯示為「一刻／三刻」（大寫為「壹刻／參刻」，阿拉伯數字為「1刻／3刻」）。'
         ],
         KEY_MIN_SLOPE_REVERSE: ['分鐘履帶改為右上→左下（／）'],
+        KEY_JP_WEEKDAY: [
+          '星期使用日文記法（日月火水木金土）',
+          '開啟後星期履帶改以單字置中顯示「日、月、火、水、木、金、土」；關閉為「週日～週六」。'
+        ],
+        KEY_WEEK_UPPERCASE: [
+          '星期使用大寫（壹貳參）',
+          '將「週一～週六」以大寫「週壹～週陸」顯示（週日維持「週日」）。'
+        ],
         KEY_ANIMATION_ENABLED: [
           '啟用翻轉與履帶動畫',
           '開啟後啟用翻轉與履帶動畫，並展開機械音效設定；關閉則靜態切換且不播放音效。'
@@ -122,6 +130,14 @@ module.exports = function(minified) {
           'Rotates the minute unit prism to 「刻」 at :15 and :45 (formal: 壹刻/參刻, Arabic: 1刻/3刻).'
         ],
         KEY_MIN_SLOPE_REVERSE: ['Reverse Minute Tread Slope (／)'],
+        KEY_JP_WEEKDAY: [
+          'Japanese Weekday Notation (日月火水木金土)',
+          'Displays a single centered Kanji weekday (日–土) on the weekday tread; off shows 週日–週六.'
+        ],
+        KEY_WEEK_UPPERCASE: [
+          'Weekday Formal Numerals (壹貳參)',
+          'Displays 週一–週六 as formal numerals 週壹–週陸 (週日 stays unchanged).'
+        ],
         KEY_ANIMATION_ENABLED: [
           'Enable Flip & Tread Animations',
           'Enables block flip and tread rolling animations and shows sound options. Off switches statically without sound.'
@@ -198,6 +214,14 @@ module.exports = function(minified) {
           ':15 と :45 に分単位プレートを「刻」に回転させます（大字は「壹刻／參刻」、アラビア数字は「1刻／3刻」）。'
         ],
         KEY_MIN_SLOPE_REVERSE: ['分ベルトの傾きを右上→左下（／）にする'],
+        KEY_JP_WEEKDAY: [
+          '曜日を日本語表記にする（日月火水木金土）',
+          '曜日ベルトを中央1文字の「日・月・火・水・木・金・土」表記にします（オフは「週日〜週六」）。'
+        ],
+        KEY_WEEK_UPPERCASE: [
+          '曜日を大字にする（壹貳參）',
+          '「週一〜週六」を大字「週壹〜週陸」で表示します（「週日」はそのまま）。'
+        ],
         KEY_ANIMATION_ENABLED: [
           '回転・ベルトアニメーションを有効化',
           'オンでアニメーションと機械音設定を展開します。オフ時は静止切替となり音も鳴りません。'
@@ -276,6 +300,8 @@ module.exports = function(minified) {
     var minuteUpper = clayConfig.getItemByMessageKey('KEY_MINUTE_UPPERCASE');
     var monthUpper = clayConfig.getItemByMessageKey('KEY_MONTH_UPPERCASE');
     var dayUpper = clayConfig.getItemByMessageKey('KEY_DAY_UPPERCASE');
+    var jpWeekday = clayConfig.getItemByMessageKey('KEY_JP_WEEKDAY');
+    var weekUpper = clayConfig.getItemByMessageKey('KEY_WEEK_UPPERCASE');
     var animEnabled = clayConfig.getItemByMessageKey('KEY_ANIMATION_ENABLED');
     var soundEnabled = clayConfig.getItemByMessageKey('KEY_SOUND_ENABLED');
     var quietEnabled = clayConfig.getItemByMessageKey('KEY_QUIET_HOURS_ENABLED');
@@ -301,12 +327,17 @@ module.exports = function(minified) {
 
     function syncChineseOptions() {
       var showChinese = useArabic ? !useArabic.get() : true;
+      var jpWeekOn = jpWeekday ? !!jpWeekday.get() : false;
       setVisible(chineseOnlyKeys, showChinese);
-      var anyUpper = (hourUpper && hourUpper.get()) ||
-                     (minuteUpper && minuteUpper.get()) ||
-                     (monthUpper && monthUpper.get()) ||
-                     (dayUpper && dayUpper.get());
-      setVisible(['KEY_JP_DAIJI'], showChinese && !!anyUpper);
+      setVisible(['KEY_WEEK_UPPERCASE'], !jpWeekOn);
+      var anyUpper = (showChinese && (
+                        (hourUpper && hourUpper.get()) ||
+                        (minuteUpper && minuteUpper.get()) ||
+                        (monthUpper && monthUpper.get()) ||
+                        (dayUpper && dayUpper.get())
+                     )) ||
+                     (!jpWeekOn && (weekUpper && weekUpper.get()));
+      setVisible(['KEY_JP_DAIJI'], !!anyUpper);
     }
 
     function syncAnimAndSound() {
@@ -354,6 +385,12 @@ module.exports = function(minified) {
     }
     if (dayUpper) {
       dayUpper.on('change', syncChineseOptions);
+    }
+    if (jpWeekday) {
+      jpWeekday.on('change', syncChineseOptions);
+    }
+    if (weekUpper) {
+      weekUpper.on('change', syncChineseOptions);
     }
     if (animEnabled) {
       animEnabled.on('change', syncAnimAndSound);

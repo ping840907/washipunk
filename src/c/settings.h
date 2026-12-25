@@ -25,6 +25,8 @@ typedef struct {
     bool min_zheng_ban;
     bool min_ke;
     bool jp_daiji;
+    bool jp_weekday;
+    bool week_uppercase;
 
     GColor color_chassis_bg;
     GColor color_mech;

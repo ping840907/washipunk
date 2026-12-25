@@ -80,6 +80,8 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_MIN_ZHENG_BAN, &s_settings->min_zheng_ban, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_MIN_KE, &s_settings->min_ke, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_JP_DAIJI, &s_settings->jp_daiji, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_JP_WEEKDAY, &s_settings->jp_weekday, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_WEEK_UPPERCASE, &s_settings->week_uppercase, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_SOUND_ENABLED, &s_settings->sound_enabled, &changed);
     handle_u8_tuple(iter, MESSAGE_KEY_KEY_SOUND_VOLUME, &s_settings->sound_volume, 0, 100, &changed);
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_SFX_TREAD_ENABLED, &s_settings->sfx_tread_enabled, &changed);
@@ -134,6 +136,8 @@ void settings_init(WatchSettings *settings, SettingsChangedCallback on_changed) 
     s_settings->min_zheng_ban = read_bool_or_default(MESSAGE_KEY_KEY_MIN_ZHENG_BAN, true);
     s_settings->min_ke = read_bool_or_default(MESSAGE_KEY_KEY_MIN_KE, false);
     s_settings->jp_daiji = read_bool_or_default(MESSAGE_KEY_KEY_JP_DAIJI, false);
+    s_settings->jp_weekday = read_bool_or_default(MESSAGE_KEY_KEY_JP_WEEKDAY, false);
+    s_settings->week_uppercase = read_bool_or_default(MESSAGE_KEY_KEY_WEEK_UPPERCASE, false);
 
     s_settings->color_chassis_bg = read_color_or_default(MESSAGE_KEY_KEY_COLOR_CHASSIS_BG, 0x000000);
     s_settings->color_mech = read_color_or_default(MESSAGE_KEY_KEY_COLOR_MECH, 0x555555);

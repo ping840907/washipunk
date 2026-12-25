@@ -34,10 +34,13 @@ static void compute_target_state(struct tm *t, WatchDisplayState *dst) {
     bool is_24h = clock_is_24h_style();
 
     dst->jp_daiji = s_settings.jp_daiji;
+    dst->jp_weekday = s_settings.jp_weekday;
+    dst->week_uppercase = s_settings.week_uppercase;
     format_hour_glyphs(t->tm_hour, is_24h, s_settings.hour_uppercase,
                        s_settings.hour_use_dian, s_settings.hour_pad_zero,
                        s_settings.use_arabic, dst->jp_daiji, dst->hour);
-    format_weekday_glyphs(t->tm_wday, dst->week);
+    format_weekday_glyphs(t->tm_wday, dst->jp_weekday, dst->week_uppercase,
+                          dst->jp_daiji, dst->week);
 
     dst->min_uppercase = s_settings.minute_uppercase;
     dst->use_nian_sa = s_settings.use_nian_sa;
@@ -192,7 +195,9 @@ static void refresh_time(struct tm *t, bool animate) {
             if (ANIM_DURATION_MS > flip_ms) flip_ms = ANIM_DURATION_MS;
             if (flip_clicks < 1) flip_clicks = 1;
         }
-        int wsteps = render_week_belt_steps(s_state.week[1], next_st.week[1]);
+        int wsteps = render_week_belt_steps(s_state.week[1], next_st.week[1],
+                                            next_st.jp_weekday, next_st.week_uppercase,
+                                            next_st.jp_daiji);
         if (wsteps > 0) {
             int wdur = 380 + (wsteps - 1) * 140;
             if (wdur > 1100) wdur = 1100;
