@@ -49,7 +49,7 @@
 
 ## 建置方式 (Build)
 
-本專案針對 Pebble SDK 4.9+ 建置，需先安裝 [Pebble SDK](https://developer.repebble.com/) 及 `pebble-clay`：
+本專案針對 Pebble SDK 4.9+ 建置，需先安裝 [Pebble SDK](https://developer.repebble.com/) 及 `@rebble/clay`：
 
 ```bash
 npm install
@@ -70,5 +70,5 @@ pebble install --emulator diorite  # 144x168 黑白
 ## 致謝 (Acknowledgements)
 
 - [GenRyuMin (源流明體)](https://github.com/ButTaiwan/genryu-font) — SIL Open Font License 1.1
-- [Clay](https://github.com/pebble/clay) — MIT License
+- [@rebble/clay](https://github.com/pebble-dev/clay) — MIT License
 - [zh-TW_Pixel](https://github.com/ping840907/zh-TW_Pixel) — 設計靈感與中文時間顯示規則基礎
