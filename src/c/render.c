@@ -365,10 +365,21 @@ static WatchTheme s_cached_theme_key;
 static bool s_theme_cache_valid = false;
 #endif
 static ResolvedTheme s_cached_rt;
+static FbCanvas s_canvas;
 
 // Precomputed atan2_lookup(dy, dx) table for gear radii up to GEAR_LUT_MAX_R
 #define GEAR_LUT_DIM (2 * GEAR_LUT_MAX_R + 1)
 static uint16_t s_gear_atan2_lut[GEAR_LUT_DIM][GEAR_LUT_DIM];
+
+// Precomputed shutter interlocking seam geometry & tooth phase LUTs
+static uint8_t s_shutter_seam_y[SCREEN_W];
+static uint8_t s_shutter_step_packed[SCREEN_W]; // low nibble = top_step, high nibble = bot_step
+static uint8_t s_shutter_tooth_r[SCREEN_W];     // folded distance r_cx in [0, half_period]
+#if SHUTTER_RAIL_W == 0
+static int16_t s_slat_win_x0[2][12];
+static int16_t s_slat_win_x1[2][12];
+static bool s_slat_win_ready = false;
+#endif
 
 static void init_gear_atan2_lut(void) {
     for (int dy = -GEAR_LUT_MAX_R; dy <= GEAR_LUT_MAX_R; dy++) {
@@ -377,6 +388,47 @@ static void init_gear_atan2_lut(void) {
                 (uint16_t)(atan2_lookup((int16_t)dy, (int16_t)dx) & 0xFFFF);
         }
     }
+}
+
+static void init_shutter_lut(void) {
+    const int y_mid = SCREEN_H / 2;
+    const int half_period = SHUTTER_HALF_CREST + SHUTTER_SLOPE + SHUTTER_HALF_VALLEY;
+    const int period = half_period * 2;
+    for (int x = 0; x < SCREEN_W; x++) {
+        int d = x - (SCREEN_W / 2);
+        if (d < 0) d = -d;
+        int r = d % period;
+        if (r > half_period) r = period - r;
+        s_shutter_tooth_r[x] = (uint8_t)r;
+
+        int off;
+        if (r <= SHUTTER_HALF_CREST) {
+            off = SHUTTER_TOOTH_H;
+        } else if (r < SHUTTER_HALF_CREST + SHUTTER_SLOPE) {
+            int t = r - SHUTTER_HALF_CREST;
+            off = SHUTTER_TOOTH_H - (2 * SHUTTER_TOOTH_H * t + SHUTTER_SLOPE / 2) / SHUTTER_SLOPE;
+        } else {
+            off = -SHUTTER_TOOTH_H;
+        }
+        s_shutter_seam_y[x] = (uint8_t)(y_mid + off);
+    }
+    for (int x = 0; x < SCREEN_W; x++) {
+        int s = (int)s_shutter_seam_y[x];
+        int sp = (x > 0) ? (int)s_shutter_seam_y[x - 1] : s;
+        int sn = (x + 1 < SCREEN_W) ? (int)s_shutter_seam_y[x + 1] : s;
+        int slo = s;
+        if (sp < slo) slo = sp;
+        if (sn < slo) slo = sn;
+        int shi = s;
+        if (sp > shi) shi = sp;
+        if (sn > shi) shi = sn;
+        uint8_t ts = (uint8_t)(s - slo);
+        uint8_t bs = (uint8_t)(shi - s);
+        s_shutter_step_packed[x] = (uint8_t)((ts & 0x0F) | ((bs & 0x0F) << 4));
+    }
+#if SHUTTER_RAIL_W == 0
+    s_slat_win_ready = false;
+#endif
 }
 
 static bool load_atlas(uint32_t res_id, GlyphAtlas *atlas,
@@ -404,6 +456,7 @@ static bool load_atlas(uint32_t res_id, GlyphAtlas *atlas,
 
 bool render_init(void) {
     init_gear_atan2_lut();
+    init_shutter_lut();
 #ifdef PBL_COLOR
     s_theme_cache_valid = false;
 #else
@@ -853,10 +906,35 @@ static void draw_case_bezel(const FbCanvas *c, const ResolvedTheme *rt) {
         int x0 = 0, x1 = SCREEN_W;
         uint8_t *row;
         if (!fb_clip_row_x(c, py, &x0, &x1, &row)) continue;
-        for (int px = x0; px < x1; px++) {
-            int dx = px - ROUND_CX;
-            int d2 = dx * dx + dy2;
-            if (d2 >= 125 * 125) {
+        if (dy2 >= 125 * 125) {
+            for (int px = x0; px < x1; px++) {
+                int dx = px - ROUND_CX;
+                int d2 = dx * dx + dy2;
+                if (d2 < 126 * 126) {
+                    row[px] = GColorBlackARGB8;
+                } else if (d2 < 128 * 128) {
+                    row[px] = rt->mech;
+                } else {
+                    row[px] = (dx + dy < 0) ? rt->mech_hi : rt->mech_lo;
+                }
+            }
+        } else {
+            for (int px = x0; px < x1; px++) {
+                int dx = px - ROUND_CX;
+                int d2 = dx * dx + dy2;
+                if (d2 < 125 * 125) break;
+                if (d2 < 126 * 126) {
+                    row[px] = GColorBlackARGB8;
+                } else if (d2 < 128 * 128) {
+                    row[px] = rt->mech;
+                } else {
+                    row[px] = (dx + dy < 0) ? rt->mech_hi : rt->mech_lo;
+                }
+            }
+            for (int px = x1 - 1; px >= x0; px--) {
+                int dx = px - ROUND_CX;
+                int d2 = dx * dx + dy2;
+                if (d2 < 125 * 125) break;
                 if (d2 < 126 * 126) {
                     row[px] = GColorBlackARGB8;
                 } else if (d2 < 128 * 128) {
@@ -1160,10 +1238,22 @@ static void draw_arc_bridge(const FbCanvas *c, const ResolvedTheme *rt,
     for (int py = y_min; py <= y_max; py++) {
         int dy = py - ROUND_CY;
         int dy2 = dy * dy;
+        if (dy2 > r_out2) continue;
         int rx0 = x_min, rx1 = x_max + 1;
         uint8_t *row;
         if (!fb_clip_row_x(c, py, &rx0, &rx1, &row)) continue;
+
+        int phase = 0;
+        if (slot_mod > 0) {
+            phase = horiz ? (rx0 % slot_mod) : (py % slot_mod);
+        }
+        int slot_end = slot_mod - 4;
+
         for (int px = rx0; px < rx1; px++) {
+            int cur_phase = phase;
+            if (slot_mod > 0 && horiz) {
+                if (++phase == slot_mod) phase = 0;
+            }
             int dx = px - ROUND_CX;
             int d2 = dx * dx + dy2;
             if (d2 < r_in2 || d2 > r_out2) continue;
@@ -1172,10 +1262,8 @@ static void draw_arc_bridge(const FbCanvas *c, const ResolvedTheme *rt,
             } else if (d2 <= r_in_b2) {
                 row[px] = (dx + dy < 0) ? GColorBlackARGB8 : rt->mech_hi;
             } else if (slot_mod > 0 && d2 >= r_mid_in2 && d2 <= r_mid_out2) {
-                int coord = horiz ? px : py;
-                int phase = coord % slot_mod;
-                if (phase >= 4 && phase < slot_mod - 4) {
-                    row[px] = (phase == 4) ? rt->mech_lo : GColorBlackARGB8;
+                if (cur_phase >= 4 && cur_phase < slot_end) {
+                    row[px] = (cur_phase == 4) ? rt->mech_lo : GColorBlackARGB8;
                 } else {
                     row[px] = (dx + dy < 0) ? rt->mech_hi : rt->mech;
                 }
@@ -1189,9 +1277,9 @@ static void draw_arc_bridge(const FbCanvas *c, const ResolvedTheme *rt,
 static void draw_linkage_rod(const FbCanvas *c, const ResolvedTheme *rt,
                              int x0, int y0, int x1, int y1,
                              int half_w, bool jewel0, bool jewel1) {
-    int dx = x1 - x0;
-    int dy = y1 - y0;
-    int64_t len2 = (int64_t)dx * dx + (int64_t)dy * dy;
+    int32_t dx = x1 - x0;
+    int32_t dy = y1 - y0;
+    int32_t len2 = dx * dx + dy * dy;
     if (len2 == 0) return;
 
     int pad = half_w + 3;
@@ -1205,49 +1293,61 @@ static void draw_linkage_rod(const FbCanvas *c, const ResolvedTheme *rt,
     if (bx1 >= SCREEN_W) bx1 = SCREEN_W - 1;
 
     // Integer squared thresholds (inner body, highlight core, dark outer border)
-    int64_t hw_in = (int64_t)half_w * half_w;
-    int64_t hw_out = (int64_t)(half_w + 1) * (half_w + 1);
-    int64_t len_approx = 1;
+    int32_t hw_in = (int32_t)half_w * half_w;
+    int32_t hw_out = (int32_t)(half_w + 1) * (half_w + 1);
+    int32_t hw_in_len2 = hw_in * len2;
+    int32_t hw_out_len2 = hw_out * len2;
+    int32_t hw_m1_len2 = (int32_t)(half_w - 1) * (half_w - 1) * len2;
+    int32_t len_approx = 1;
     while (len_approx * len_approx < len2) len_approx++;
+    int32_t len_div3 = len_approx / 3;
+    int32_t cross_lim = (int32_t)(half_w + 1) * len_approx;
     // Unit-ish normal pointing upper-left for bevel highlight
-    int nx = -dy, ny = dx;
+    int32_t nx = -dy, ny = dx;
     if (nx + ny > 0) { nx = -nx; ny = -ny; }
 
     for (int py = by0; py <= by1; py++) {
         int rx0 = bx0, rx1 = bx1 + 1;
         uint8_t *row;
         if (!fb_clip_row_x(c, py, &rx0, &rx1, &row)) continue;
-        for (int px = rx0; px < rx1; px++) {
-            int vx = px - x0;
-            int vy = py - y0;
-            int64_t proj = (int64_t)vx * dx + (int64_t)vy * dy;
-            int64_t ex, ey;
+        int32_t vy = py - y0;
+        int32_t vx0 = rx0 - x0;
+        int32_t proj = vx0 * dx + vy * dy;
+        int32_t cross = vx0 * dy - vy * dx;
+        int32_t side = vx0 * nx + vy * ny;
+        int32_t vy2 = vy * vy;
+        int32_t ey1 = py - y1;
+        int32_t ey1_2 = ey1 * ey1;
+
+        for (int px = rx0; px < rx1; px++, proj += dx, cross += dy, side += nx) {
             if (proj <= 0) {
-                ex = vx; ey = vy;
+                int32_t ex = px - x0;
+                int32_t d2 = ex * ex + vy2;
+                if (d2 <= hw_in) {
+                    row[px] = rt->mech;
+                } else if (d2 <= hw_out) {
+                    row[px] = GColorBlackARGB8;
+                }
             } else if (proj >= len2) {
-                ex = px - x1; ey = py - y1;
+                int32_t ex = px - x1;
+                int32_t d2 = ex * ex + ey1_2;
+                if (d2 <= hw_in) {
+                    row[px] = rt->mech;
+                } else if (d2 <= hw_out) {
+                    row[px] = GColorBlackARGB8;
+                }
             } else {
                 // Perpendicular distance squared * len2 = cross^2
-                int64_t cross = (int64_t)vx * dy - (int64_t)vy * dx;
-                int64_t cross2 = cross * cross;
-                if (cross2 > hw_out * len2) continue;
-                if (cross2 > hw_in * len2) {
+                if (cross > cross_lim || cross < -cross_lim) continue;
+                int32_t cross2 = cross * cross;
+                if (cross2 > hw_out_len2) continue;
+                if (cross2 > hw_in_len2) {
                     row[px] = GColorBlackARGB8;
+                } else if (cross2 >= hw_m1_len2 && half_w >= 2) {
+                    row[px] = (side >= 0) ? rt->mech_hi : rt->mech_lo;
                 } else {
-                    int64_t side = (int64_t)vx * nx + (int64_t)vy * ny;
-                    if (cross2 >= (int64_t)(half_w - 1) * (half_w - 1) * len2 && half_w >= 2) {
-                        row[px] = (side >= 0) ? rt->mech_hi : rt->mech_lo;
-                    } else {
-                        row[px] = (side > (len_approx / 3)) ? rt->mech_hi : rt->mech;
-                    }
+                    row[px] = (side > len_div3) ? rt->mech_hi : rt->mech;
                 }
-                continue;
-            }
-            int64_t d2 = ex * ex + ey * ey;
-            if (d2 <= hw_in) {
-                row[px] = rt->mech;
-            } else if (d2 <= hw_out) {
-                row[px] = GColorBlackARGB8;
             }
         }
     }
@@ -3375,21 +3475,31 @@ static void draw_date_section(const FbCanvas *c,
 
 // ==================== Interlocking Flat Sleep Shutters ====================
 
-static int shutter_seam_offset(int x) {
-    const int half_period = SHUTTER_HALF_CREST + SHUTTER_SLOPE + SHUTTER_HALF_VALLEY;
-    const int period = half_period * 2;
-    int d = x - (SCREEN_W / 2);
-    if (d < 0) d = -d;
-    int r = d % period;
-    if (r > half_period) r = period - r;
-    if (r <= SHUTTER_HALF_CREST) {
-        return SHUTTER_TOOTH_H;
+static inline int shutter_calc_shift(int p) {
+    int eased = ease_in_out_quad(p);
+    int travel = (SCREEN_H / 2) + SHUTTER_TOOTH_H + 3;
+    return (travel * (1000 - eased) + 500) / 1000;
+}
+
+static inline void fill_shutter_shoulder_span(const FbCanvas *c, uint8_t *row,
+                                              int py, int a, int b,
+                                              uint8_t slat_base, uint8_t slat_grain,
+                                              bool rev) {
+    fb_fill_span(c, py, a, b, slat_base);
+    if ((py & 1) == 0) {
+#ifdef PBL_BW
+        const int g_step = 16;
+        const int g_mask = 15;
+#else
+        const int g_step = 8;
+        const int g_mask = 7;
+#endif
+        int rem = (rev ? (a - py) : (a + py)) & g_mask;
+        int first = a + ((g_step - rem) & g_mask);
+        for (int px = first; px < b; px += g_step) {
+            fb_put_pixel_row(row, px, py, slat_grain);
+        }
     }
-    if (r < SHUTTER_HALF_CREST + SHUTTER_SLOPE) {
-        int t = r - SHUTTER_HALF_CREST;
-        return SHUTTER_TOOTH_H - (2 * SHUTTER_TOOTH_H * t + SHUTTER_SLOPE / 2) / SHUTTER_SLOPE;
-    }
-    return -SHUTTER_TOOTH_H;
 }
 
 static void draw_sleep_shutter(const FbCanvas *c,
@@ -3399,58 +3509,34 @@ static void draw_sleep_shutter(const FbCanvas *c,
     if (p <= 0) return;
     if (p > 1000) p = 1000;
 
-    int eased = ease_in_out_quad(p);
-    int y_mid = SCREEN_H / 2;
-    int travel = y_mid + SHUTTER_TOOTH_H + 3;
-    int shift = (travel * (1000 - eased) + 500) / 1000;
-    bool rev = state->min_slope_reverse;
-
-    int16_t seam_y[SCREEN_W];
-    uint8_t top_step[SCREEN_W];
-    uint8_t bot_step[SCREEN_W];
-    for (int x = 0; x < SCREEN_W; x++) {
-        seam_y[x] = (int16_t)(y_mid + shutter_seam_offset(x));
-    }
-    for (int x = 0; x < SCREEN_W; x++) {
-        int s = seam_y[x];
-        int sp = (x > 0) ? seam_y[x - 1] : s;
-        int sn = (x + 1 < SCREEN_W) ? seam_y[x + 1] : s;
-        int slo = s;
-        if (sp < slo) slo = sp;
-        if (sn < slo) slo = sn;
-        int shi = s;
-        if (sp > shi) shi = sp;
-        if (sn > shi) shi = sn;
-        top_step[x] = (uint8_t)(s - slo);
-        bot_step[x] = (uint8_t)(shi - s);
-    }
+    const int y_mid = SCREEN_H / 2;
+    const int shift = shutter_calc_shift(p);
+    const bool rev = state->min_slope_reverse;
 
 #ifdef PBL_BW
     // High-contrast monochrome alignment: crisp white machined jaws + dark brushed-iron slats
-    const uint8_t jaw_base   = TONE_WHITE;
-    const uint8_t jaw_hi     = TONE_WHITE;
-    const uint8_t jaw_lo     = TONE_MID;
-    const uint8_t slat_base  = TONE_BLACK;
-    const uint8_t slat_grain = TONE_WHITE;
-    const uint8_t slat_hi    = TONE_WHITE;
-    const uint8_t slat_lo    = TONE_BLACK;
-    const uint8_t slot_bg    = TONE_DARK;
-    const uint8_t seam_col   = TONE_BLACK;
-    const uint8_t shadow_col = TONE_BLACK;
-    const uint8_t accent_col = TONE_BLACK;
+    const uint8_t jaw_base    = TONE_WHITE;
+    const uint8_t jaw_hi      = TONE_WHITE;
+    const uint8_t jaw_lo      = TONE_MID;
+    const uint8_t slat_base   = TONE_BLACK;
+    const uint8_t slat_grain  = TONE_WHITE;
+    const uint8_t slat_hi     = TONE_WHITE;
+    const uint8_t shoulder_hi = TONE_MID;
+    const uint8_t seam_col    = TONE_BLACK;
+    const uint8_t shadow_col  = TONE_BLACK;
+    const uint8_t accent_col  = TONE_BLACK;
 #else
     // Color alignment: plaque-material machined jaws + chassis-style brushed dark-steel slats
-    const uint8_t jaw_base   = rt->plaque_base;
-    const uint8_t jaw_hi     = rt->plaque_hi;
-    const uint8_t jaw_lo     = rt->plaque_lo;
-    const uint8_t slat_base  = rt->mech;
-    const uint8_t slat_grain = rt->mech_lo;
-    const uint8_t slat_hi    = rt->mech_hi;
-    const uint8_t slat_lo    = rt->mech_lo;
-    const uint8_t slot_bg    = rt->chassis_bg;
-    const uint8_t seam_col   = GColorBlackARGB8;
-    const uint8_t shadow_col = GColorBlackARGB8;
-    const uint8_t accent_col = rt->accent;
+    const uint8_t jaw_base    = rt->plaque_base;
+    const uint8_t jaw_hi      = rt->plaque_hi;
+    const uint8_t jaw_lo      = rt->plaque_lo;
+    const uint8_t slat_base   = rt->mech;
+    const uint8_t slat_grain  = rt->mech_lo;
+    const uint8_t slat_hi     = rt->mech_hi;
+    const uint8_t shoulder_hi = slat_hi;
+    const uint8_t seam_col    = GColorBlackARGB8;
+    const uint8_t shadow_col  = GColorBlackARGB8;
+    const uint8_t accent_col  = rt->accent;
 #endif
 
     // Header height gives clean solid room behind the trapezoidal jaw (matching plaque proportions)
@@ -3458,62 +3544,165 @@ static void draw_sleep_shutter(const FbCanvas *c,
     const int top_base = y_mid - shift;
     const int bot_base = y_mid + shift;
     const int half_period = SHUTTER_HALF_CREST + SHUTTER_SLOPE + SHUTTER_HALF_VALLEY;
-    const int period = half_period * 2;
 
-    // Precompute per-slat horizontal washi inlay window bounds [x0, x1] at closed rest position
-    // so rigid slats maintain constant width and never stretch/shrink while sliding on round gabbro
-    int16_t slat_win_x0[2][12];
-    int16_t slat_win_x1[2][12];
-    for (int half = 0; half < 2; half++) {
-        for (int si = 0; si < 12; si++) {
 #if SHUTTER_RAIL_W > 0
-            (void)si;
-            int x_pad = (SCREEN_W < 180) ? (SHUTTER_RAIL_W + 8) : (SHUTTER_RAIL_W + 13);
-            slat_win_x0[half][si] = (int16_t)x_pad;
-            slat_win_x1[half][si] = (int16_t)(SCREEN_W - 1 - x_pad);
+    const int rect_wx0 = (SCREEN_W < 180) ? (SHUTTER_RAIL_W + 8) : (SHUTTER_RAIL_W + 13);
+    const int rect_wx1 = SCREEN_W - 1 - rect_wx0;
 #else
-            int top_d = header_h + si * SHUTTER_SLAT_H;
-            int y_a = (half == 0) ? (y_mid - (top_d + SHUTTER_SLAT_H - 2))
-                                  : (y_mid + top_d + 1);
-            int y_b = (half == 0) ? (y_mid - (top_d + 1))
-                                  : (y_mid + top_d + SHUTTER_SLAT_H - 2);
-            if (y_a < 0) y_a = 0;
-            if (y_a >= SCREEN_H) y_a = SCREEN_H - 1;
-            if (y_b < 0) y_b = 0;
-            if (y_b >= SCREEN_H) y_b = SCREEN_H - 1;
-            int lim_l = (int)c->min_x[y_a];
-            if ((int)c->min_x[y_b] > lim_l) lim_l = (int)c->min_x[y_b];
-            int lim_r = (int)c->max_x[y_a];
-            if ((int)c->max_x[y_b] < lim_r) lim_r = (int)c->max_x[y_b];
-            int wx0 = lim_l + 18;
-            int wx1 = lim_r - 18;
-            if (wx1 - wx0 >= 24) {
-                slat_win_x0[half][si] = (int16_t)wx0;
-                slat_win_x1[half][si] = (int16_t)wx1;
-            } else {
-                slat_win_x0[half][si] = 1;
-                slat_win_x1[half][si] = 0;
+    // Cache per-slat horizontal washi inlay window bounds [x0, x1] at closed rest position
+    // so rigid slats maintain constant width and never stretch/shrink while sliding on round gabbro
+    if (!s_slat_win_ready) {
+        for (int half = 0; half < 2; half++) {
+            for (int si = 0; si < 12; si++) {
+                int top_d = header_h + si * SHUTTER_SLAT_H;
+                int y_a = (half == 0) ? (y_mid - (top_d + SHUTTER_SLAT_H - 2))
+                                      : (y_mid + top_d + 1);
+                int y_b = (half == 0) ? (y_mid - (top_d + 1))
+                                      : (y_mid + top_d + SHUTTER_SLAT_H - 2);
+                if (y_a < 0) y_a = 0;
+                if (y_a >= SCREEN_H) y_a = SCREEN_H - 1;
+                if (y_b < 0) y_b = 0;
+                if (y_b >= SCREEN_H) y_b = SCREEN_H - 1;
+                int lim_l = (int)c->min_x[y_a];
+                if ((int)c->min_x[y_b] > lim_l) lim_l = (int)c->min_x[y_b];
+                int lim_r = (int)c->max_x[y_a];
+                if ((int)c->max_x[y_b] < lim_r) lim_r = (int)c->max_x[y_b];
+                int wx0 = lim_l + 18;
+                int wx1 = lim_r - 18;
+                if (wx1 - wx0 >= 24) {
+                    s_slat_win_x0[half][si] = (int16_t)wx0;
+                    s_slat_win_x1[half][si] = (int16_t)wx1;
+                } else {
+                    s_slat_win_x0[half][si] = 1;
+                    s_slat_win_x1[half][si] = 0;
+                }
             }
-#endif
         }
+        s_slat_win_ready = true;
     }
+#endif
+
+    const int top_slat_y_lim = top_base - header_h;
+    const int bot_slat_y_lim = bot_base + header_h;
+    const int gap_y0 = y_mid + SHUTTER_TOOTH_H - shift + 3;
+    const int gap_y1 = y_mid - SHUTTER_TOOTH_H + shift - 3;
 
     for (int py = 0; py < SCREEN_H; py++) {
+        if (shift > 0 && py >= gap_y0 && py <= gap_y1) continue;
+
         int x0 = 0, x1 = SCREEN_W;
         uint8_t *row;
         if (!fb_clip_row_x(c, py, &x0, &x1, &row)) continue;
 
+#ifndef PBL_BW
         int y_hash = py * 139;
+#endif
 
+        // Fast path: pure-slat rows (guaranteed >= header_h from jaw seam across all px)
+        if (py <= top_slat_y_lim || py >= bot_slat_y_lim) {
+            bool is_top = (py <= top_slat_y_lim);
+            int dist = is_top ? (top_base - py) : (py - bot_base);
+            int slat_off = dist - header_h;
+            int slat_idx = slat_off / SHUTTER_SLAT_H;
+            int slat_local = slat_off % SHUTTER_SLAT_H;
+            int slat_y = is_top ? (SHUTTER_SLAT_H - 1 - slat_local) : slat_local;
+
+            if (slat_y == 0) {
+                // 1px upper metal rim / dark joint edge of this slat
+                fb_fill_span(c, py, x0, x1, seam_col);
+                continue;
+            }
+            if (slat_y == SHUTTER_SLAT_H - 1) {
+                // 1px lower metal rim of this slat (meets next slat's slat_y==0 for exact 2px spacing)
+                fb_fill_span(c, py, x0, x1, slat_base);
+                continue;
+            }
+
+#if SHUTTER_RAIL_W > 0
+            int wx0 = (slat_idx < 12) ? rect_wx0 : 1;
+            int wx1 = (slat_idx < 12) ? rect_wx1 : 0;
+#else
+            int half_id = is_top ? 0 : 1;
+            int wx0 = (slat_idx < 12) ? s_slat_win_x0[half_id][slat_idx] : 1;
+            int wx1 = (slat_idx < 12) ? s_slat_win_x1[half_id][slat_idx] : 0;
+#endif
+            if (wx0 >= wx1) {
+                if (slat_y == 1) {
+                    fb_fill_span(c, py, x0, x1, shoulder_hi);
+                } else {
+                    fill_shutter_shoulder_span(c, row, py, x0, x1, slat_base, slat_grain, rev);
+                }
+                continue;
+            }
+
+            // Left steel shoulder
+            int ls1 = (x1 < wx0) ? x1 : wx0;
+            if (x0 < ls1) {
+                if (slat_y == 1) {
+                    fb_fill_span(c, py, x0, ls1, shoulder_hi);
+                } else {
+                    fill_shutter_shoulder_span(c, row, py, x0, ls1, slat_base, slat_grain, rev);
+                }
+            }
+
+            // Washi paper aperture + 1px vertical metal edges + 1px inner chamfer corners
+            if (wx0 >= x0 && wx0 < x1) {
+                fb_put_pixel_row(row, wx0, py, seam_col);
+            }
+            if (wx1 >= x0 && wx1 < x1) {
+                fb_put_pixel_row(row, wx1, py, seam_col);
+            }
+            int in0 = (x0 > wx0 + 1) ? x0 : (wx0 + 1);
+            int in1 = (x1 < wx1) ? x1 : wx1;
+            if (in0 < in1) {
+#ifdef PBL_BW
+                fb_fill_span(c, py, in0, in1, rt->paper[0]);
+#else
+                memset(row + in0, rt->paper[0], (size_t)(in1 - in0));
+                uint8_t speck = rt->paper_speckle;
+                int acc = in0 * 73 + y_hash;
+                for (int px = in0; px < in1; px++, acc += 73) {
+                    if ((((uint32_t)(acc + (px ^ py) * 19)) & 63U) == 0U) {
+                        row[px] = speck;
+                    }
+                }
+#endif
+            }
+            if (slat_y == 1 || slat_y == SHUTTER_SLAT_H - 2) {
+                if (wx0 + 1 >= x0 && wx0 + 1 < x1 && wx0 + 1 < wx1) {
+                    fb_put_pixel_row(row, wx0 + 1, py, slat_base);
+                }
+                if (wx1 - 1 >= x0 && wx1 - 1 < x1 && wx1 - 1 > wx0) {
+                    fb_put_pixel_row(row, wx1 - 1, py, slat_base);
+                }
+            }
+
+            // Right steel shoulder + aperture lip highlight
+            int rs0 = (x0 > wx1 + 1) ? x0 : (wx1 + 1);
+            if (rs0 < x1) {
+                if (slat_y == 1) {
+                    fb_fill_span(c, py, rs0, x1, shoulder_hi);
+                } else {
+                    fill_shutter_shoulder_span(c, row, py, rs0, x1, slat_base, slat_grain, rev);
+                    if (wx1 + 1 >= x0 && wx1 + 1 < x1) {
+                        fb_put_pixel_row(row, wx1 + 1, py, shoulder_hi);
+                    }
+                }
+            }
+            continue;
+        }
+
+        // Jaw & interlocking transition zone (dist < header_h guaranteed whenever py <= te || py >= be)
         for (int px = x0; px < x1; px++) {
-            int s = seam_y[px];
+            int s = (int)s_shutter_seam_y[px];
             int te = s - shift;
             int be = s + shift;
 
             if (py <= te || py >= be) {
                 bool is_top = (py <= te);
                 int dy = is_top ? (te - py) : (py - be);
-                int st = is_top ? top_step[px] : bot_step[px];
+                uint8_t packed = s_shutter_step_packed[px];
+                int st = is_top ? (packed & 0x0F) : (packed >> 4);
                 int bw = (st > 1) ? ((st + 1) / 2) : 1;
                 int bev = (st > 1) ? 2 : 1;
                 int dist = is_top ? (top_base - py) : (py - bot_base);
@@ -3525,7 +3714,7 @@ static void draw_sleep_shutter(const FbCanvas *c,
                 } else if (dy < bw + bev) {
                     // Crisp machined bevel along the trapezoidal teeth
                     col = is_top ? jaw_lo : jaw_hi;
-                } else if (dist < header_h) {
+                } else {
                     // Machined flat interlocking jaw plate (styled identically to draw_slanted_plaque)
                     int jaw_back = header_h - dist; // distance from back edge of jaw (1..header_h)
                     if (jaw_back == 1) {
@@ -3537,7 +3726,6 @@ static void draw_sleep_shutter(const FbCanvas *c,
                         col = is_top ? jaw_lo : jaw_hi;
                     } else {
 #ifdef PBL_BW
-                        (void)y_hash;
                         col = jaw_base;
 #else
                         uint32_t h = (uint32_t)(px * 73 + y_hash + (px ^ py) * 19);
@@ -3550,10 +3738,7 @@ static void draw_sleep_shutter(const FbCanvas *c,
                         }
 #endif
                         // Crisp alignment lock notch centered on each protruding trapezoidal tooth
-                        int d_cx = px - (SCREEN_W / 2);
-                        if (d_cx < 0) d_cx = -d_cx;
-                        int r_cx = d_cx % period;
-                        if (r_cx > half_period) r_cx = period - r_cx;
+                        int r_cx = (int)s_shutter_tooth_r[px];
                         int tooth_r = is_top ? r_cx : (half_period - r_cx);
                         if (tooth_r <= 2 && dy >= bw + bev + 2 && dy <= bw + bev + 4) {
                             if (tooth_r <= 1 && dy == bw + bev + 3) {
@@ -3562,74 +3747,6 @@ static void draw_sleep_shutter(const FbCanvas *c,
                                 col = seam_col;
                             }
                         }
-                    }
-                } else {
-                    // Flat rigid metal-framed rolling slats: 1px top + 1px bottom metal rim (2px combined joint)
-                    int slat_off = dist - header_h;
-                    int slat_idx = slat_off / SHUTTER_SLAT_H;
-                    int slat_local = slat_off % SHUTTER_SLAT_H;
-                    int slat_y = is_top ? (SHUTTER_SLAT_H - 1 - slat_local) : slat_local;
-                    int half_id = is_top ? 0 : 1;
-
-                    int wx0 = (slat_idx < 12) ? slat_win_x0[half_id][slat_idx] : 1;
-                    int wx1 = (slat_idx < 12) ? slat_win_x1[half_id][slat_idx] : 0;
-
-                    bool has_win = (wx0 < wx1);
-                    bool in_win_x = has_win && (px >= wx0 && px <= wx1);
-
-                    if (slat_y == 0) {
-                        // 1px upper metal rim / dark joint edge of this slat
-                        col = seam_col;
-                    } else if (slat_y == SHUTTER_SLAT_H - 1) {
-                        // 1px lower metal rim of this slat (meets next slat's slat_y==0 for exact 2px spacing)
-                        col = slat_base;
-                    } else if (in_win_x) {
-                        if (px == wx0 || px == wx1) {
-                            // 1px crisp vertical metal aperture edge
-                            col = seam_col;
-                        } else if ((px == wx0 + 1 || px == wx1 - 1) &&
-                                   (slat_y == 1 || slat_y == SHUTTER_SLAT_H - 2)) {
-                            // Subtle 1px inner chamfer corner matching watchface blocks
-                            col = slat_base;
-                        } else {
-                            // Authentic watchface washi paper surface (same recipe as draw_washi_rect)
-#ifdef PBL_BW
-                            col = rt->paper[0];
-#else
-                            uint32_t h = (uint32_t)(px * 73 + y_hash + (px ^ py) * 19);
-                            col = ((h & 63) == 0) ? rt->paper_speckle : rt->paper[0];
-#endif
-                        }
-                    } else if (slat_y == 1) {
-                        // Machined top highlight on the left/right steel screw shoulders
-#ifdef PBL_BW
-                        col = TONE_MID;
-#else
-                        col = slat_hi;
-#endif
-                    } else if (has_win && px == wx1 + 1) {
-                        // Right aperture lip highlight on steel shoulder
-#ifdef PBL_BW
-                        col = TONE_MID;
-#else
-                        col = slat_hi;
-#endif
-                    } else {
-                        // Rigid brushed steel screw-mounting shoulders
-                        int diag = rev ? (px - py) : (px + py);
-#ifdef PBL_BW
-                        if ((py & 1) == 0 && (diag & 15) == 0) {
-                            col = slat_grain;
-                        } else {
-                            col = slat_base;
-                        }
-#else
-                        if ((diag & 7) == 0 && (py & 1) == 0) {
-                            col = slat_grain;
-                        } else {
-                            col = slat_base;
-                        }
-#endif
                     }
                 }
                 fb_put_pixel_row(row, px, py, col);
@@ -3644,9 +3761,9 @@ static void draw_sleep_shutter(const FbCanvas *c,
 
     // Side structural guide rails (rectangular platforms, matching skeleton bridges)
 #if SHUTTER_RAIL_W > 0
+    int te_l = (int)s_shutter_seam_y[0] - shift;
+    int be_l = (int)s_shutter_seam_y[0] + shift;
     for (int py = 0; py < SCREEN_H; py++) {
-        int te_l = seam_y[0] - shift;
-        int be_l = seam_y[0] + shift;
         if (py <= te_l || py >= be_l) {
             fb_fill_span(c, py, 0, SHUTTER_RAIL_W - 1, slat_base);
             fb_put_pixel(c, SHUTTER_RAIL_W - 1, py, seam_col);
@@ -3675,8 +3792,8 @@ static void draw_sleep_shutter(const FbCanvas *c,
             draw_screw(c, rt, rx_l, ry);
             draw_screw(c, rt, rx_r, ry);
 #else
-            int wx0 = slat_win_x0[half][slat_idx];
-            int wx1 = slat_win_x1[half][slat_idx];
+            int wx0 = s_slat_win_x0[half][slat_idx];
+            int wx1 = s_slat_win_x1[half][slat_idx];
             int rx_l, rx_r;
             if (wx0 < wx1) {
                 rx_l = wx0 - 6;
@@ -3723,9 +3840,6 @@ static void draw_sleep_shutter(const FbCanvas *c,
         }
 #endif
     }
-
-    (void)slat_lo;
-    (void)slot_bg;
 }
 
 // ==================== Full Frame Render ====================
@@ -3736,32 +3850,44 @@ void render_draw(GContext *ctx, const WatchDisplayState *state) {
     GBitmap *fb = graphics_capture_frame_buffer(ctx);
     if (!fb) return;
 
-    FbCanvas canvas;
 #if defined(PBL_ROUND)
     for (int y = 0; y < SCREEN_H; y++) {
         GBitmapDataRowInfo info = gbitmap_get_data_row_info(fb, (uint16_t)y);
-        canvas.rows[y] = info.data;
-        canvas.min_x[y] = info.min_x;
-        canvas.max_x[y] = info.max_x;
+        s_canvas.rows[y] = info.data;
+        s_canvas.min_x[y] = info.min_x;
+        s_canvas.max_x[y] = info.max_x;
     }
 #else
-    canvas.data = gbitmap_get_data(fb);
-    canvas.stride = (int)gbitmap_get_bytes_per_row(fb);
+    s_canvas.data = gbitmap_get_data(fb);
+    s_canvas.stride = (int)gbitmap_get_bytes_per_row(fb);
 #endif
 
     const ResolvedTheme *rt = get_resolved_theme(state);
 
     if (state->shutter_close_p < 1000) {
-        draw_mechanical_chassis(&canvas, state, rt);
-        draw_hour_section(&canvas, state, rt);
-        draw_weekday_tread(&canvas, state, rt);
-        draw_minute_treads(&canvas, state, rt);
-        draw_date_section(&canvas, state, rt);
+        int top_cover_y = -1;
+        int bot_cover_y = SCREEN_H;
+        if (state->shutter_close_p > 0) {
+            int shift = shutter_calc_shift(state->shutter_close_p);
+            top_cover_y = (SCREEN_H / 2) - SHUTTER_TOOTH_H - shift;
+            bot_cover_y = (SCREEN_H / 2) + SHUTTER_TOOTH_H + shift;
+        }
+        draw_mechanical_chassis(&s_canvas, state, rt);
+        if (top_cover_y < HOUR_Y + HOUR_H + 3) {
+            draw_hour_section(&s_canvas, state, rt);
+        }
+        if (top_cover_y < WEEK_ROLLER_BOT_Y + WEEK_ROLLER_H) {
+            draw_weekday_tread(&s_canvas, state, rt);
+        }
+        draw_minute_treads(&s_canvas, state, rt);
+        if (bot_cover_y > DATE_Y - 3) {
+            draw_date_section(&s_canvas, state, rt);
+        }
     }
     if (state->shutter_close_p > 0) {
-        draw_sleep_shutter(&canvas, state, rt);
+        draw_sleep_shutter(&s_canvas, state, rt);
     }
-    draw_case_bezel(&canvas, rt);
+    draw_case_bezel(&s_canvas, rt);
 
     graphics_release_frame_buffer(ctx, fb);
 }

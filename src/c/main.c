@@ -385,11 +385,9 @@ static bool is_system_sleeping(void) {
 }
 
 static bool check_minute_had_movement(void) {
-    bool accel_ok = false;
     bool accel_moved = false;
     AccelData ad;
     if (accel_service_peek(&ad) == 0) {
-        accel_ok = true;
         if (!s_has_last_accel) {
             accel_moved = true;
         } else {
@@ -404,6 +402,9 @@ static bool check_minute_had_movement(void) {
         s_last_ay = ad.y;
         s_last_az = ad.z;
         s_has_last_accel = true;
+        if (accel_moved) {
+            return true;
+        }
     }
 
 #if defined(PBL_HEALTH)
@@ -414,13 +415,13 @@ static bool check_minute_had_movement(void) {
     if (count > 0) {
         for (int i = (int)count - 1; i >= 0; i--) {
             if (!rec[i].is_invalid) {
-                return (rec[i].steps > 0 || rec[i].vmc > IDLE_VMC_THRESH || accel_moved);
+                return (rec[i].steps > 0 || rec[i].vmc > IDLE_VMC_THRESH);
             }
         }
     }
 #endif
 
-    return accel_ok ? accel_moved : false;
+    return false;
 }
 
 static void wake_from_inactivity(bool manual_wake);
@@ -573,7 +574,7 @@ static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
 
     if (s_settings.inactive_mode != INACTIVE_MODE_OFF) {
         bool sleeping = is_system_sleeping();
-        bool moved = check_minute_had_movement();
+        bool moved = (s_is_inactive && sleeping) ? false : check_minute_had_movement();
 
         if (s_is_inactive) {
             if (moved && !sleeping) {
