@@ -9,6 +9,7 @@ module.exports = function(minified) {
         heading_numerals: '數字字樣',
         heading_format: '時間格式與版面',
         heading_anim: '動畫與機械音效',
+        heading_inactive: '非活躍節能模式',
         btn_submit: '儲存設定'
       },
       keys: {
@@ -88,6 +89,19 @@ module.exports = function(minified) {
         KEY_QUIET_DISABLE_ANIM: [
           '靜音期間同步停用動畫',
           '開啟後，當處於手錶 Quiet Time（已啟用連動）或自訂安靜時段內時，除靜音外亦會暫停翻轉與履帶動畫改為靜態切換（節省電量）。'
+        ],
+        KEY_INACTIVE_MODE: [
+          '非活躍狀態行為',
+          '手錶靜止達設定時間（或進入睡眠）時的省電方式；亮背光、甩腕輕敲、回到錶盤或恢復移動時立即喚醒。',
+          ['關閉', '僅停用動畫與音效', '鐵捲簾休眠（喚醒拉開）']
+        ],
+        KEY_INACTIVE_MINUTES: [
+          '靜止進入門檻（分鐘）',
+          '連續無明顯移動達此分鐘數後進入非活躍狀態（1～60 分鐘，預設 10 分鐘）。'
+        ],
+        KEY_INACTIVE_FOLLOW_SLEEP: [
+          '計入系統睡眠偵測',
+          '開啟後，當 Pebble Health 偵測處於睡眠狀態時亦自動進入非活躍模式。'
         ]
       }
     },
@@ -98,6 +112,7 @@ module.exports = function(minified) {
         heading_numerals: 'Numerals',
         heading_format: 'Format & Layout',
         heading_anim: 'Animation & Mechanical Sound',
+        heading_inactive: 'Inactivity & Power Saving',
         btn_submit: 'Save Settings'
       },
       keys: {
@@ -177,6 +192,19 @@ module.exports = function(minified) {
         KEY_QUIET_DISABLE_ANIM: [
           'Disable Animations During Quiet',
           'When on, pauses flip & tread animations (switches statically to save battery) whenever followed Quiet Time or Quiet Hours is active.'
+        ],
+        KEY_INACTIVE_MODE: [
+          'Inactive Behavior',
+          'Power-saving action when the watch stays still for the threshold (or during sleep); wakes immediately on backlight, wrist flick, app focus, or movement.',
+          ['Off', 'Disable Animations & Sound', 'Shutter Sleep (Opens on Wake)']
+        ],
+        KEY_INACTIVE_MINUTES: [
+          'Stillness Timeout (Minutes)',
+          'Minutes without notable motion before entering inactive mode (1–60 min, default 10).'
+        ],
+        KEY_INACTIVE_FOLLOW_SLEEP: [
+          'Include System Sleep Detection',
+          'Also enters inactive mode automatically when Pebble Health detects you are sleeping.'
         ]
       }
     },
@@ -187,6 +215,7 @@ module.exports = function(minified) {
         heading_numerals: '数字スタイル',
         heading_format: '時刻フォーマットと配置',
         heading_anim: 'アニメーションと機械音',
+        heading_inactive: '非アクティブ省電力',
         btn_submit: '設定を保存'
       },
       keys: {
@@ -266,6 +295,19 @@ module.exports = function(minified) {
         KEY_QUIET_DISABLE_ANIM: [
           '消音中はアニメーションも停止',
           'オン時、連動中の Quiet Time またはおやすみ時間帯の間は消音に加えてアニメーションも停止し、静止切替にします（省電力）。'
+        ],
+        KEY_INACTIVE_MODE: [
+          '非アクティブ時の動作',
+          '静止時間がしきい値に達したとき（または睡眠中）の省電力動作。バックライト点灯・手首の振り・復帰・動き再開で即座に解除されます。',
+          ['オフ', 'アニメーションと機械音を停止', 'シャッター休止（復帰時に開く）']
+        ],
+        KEY_INACTIVE_MINUTES: [
+          '静止判定時間（分）',
+          '目立った動きがない状態がこの分数続くと非アクティブに移行します（1〜60分、既定 10分）。'
+        ],
+        KEY_INACTIVE_FOLLOW_SLEEP: [
+          'システムの睡眠検出を含める',
+          'オン時、Pebble Health が睡眠中と判定した際も自動的に非アクティブモードに入ります。'
         ]
       }
     }
@@ -286,15 +328,18 @@ module.exports = function(minified) {
   var NO_SPEAKER_COPY = {
     zh: {
       heading_anim: '動畫',
-      anim_desc: '開啟後啟用翻轉與履帶動畫；關閉則靜態切換。'
+      anim_desc: '開啟後啟用翻轉與履帶動畫；關閉則靜態切換。',
+      inactive_opt1: '僅停用動畫'
     },
     en: {
       heading_anim: 'Animation',
-      anim_desc: 'Enables block flip and tread rolling animations. Off switches statically.'
+      anim_desc: 'Enables block flip and tread rolling animations. Off switches statically.',
+      inactive_opt1: 'Disable Animations Only'
     },
     ja: {
       heading_anim: 'アニメーション',
-      anim_desc: 'オンで回転・ベルトアニメーションを有効化します。オフ時は静止切替となります。'
+      anim_desc: 'オンで回転・ベルトアニメーションを有効化します。オフ時は静止切替となります。',
+      inactive_opt1: 'アニメーションのみ停止'
     }
   };
 
@@ -330,7 +375,10 @@ module.exports = function(minified) {
           var $opts = keyItem.$manipulatorTarget.select('option');
           var labels = entry[2];
           for (var oi = 0; oi < labels.length && oi < $opts.length; oi++) {
-            $opts[oi].innerHTML = labels[oi];
+            var optLabel = (!hasSpeaker && mKey === 'KEY_INACTIVE_MODE' && oi === 1)
+              ? nsPack.inactive_opt1
+              : labels[oi];
+            $opts[oi].innerHTML = optLabel;
           }
           var selIdx = keyItem.$manipulatorTarget.get('selectedIndex');
           if (selIdx >= 0 && selIdx < $opts.length && $opts[selIdx]) {
@@ -357,6 +405,7 @@ module.exports = function(minified) {
     var soundEnabled = clayConfig.getItemByMessageKey('KEY_SOUND_ENABLED');
     var followQuiet = clayConfig.getItemByMessageKey('KEY_FOLLOW_QUIET_TIME');
     var quietEnabled = clayConfig.getItemByMessageKey('KEY_QUIET_HOURS_ENABLED');
+    var inactiveMode = clayConfig.getItemByMessageKey('KEY_INACTIVE_MODE');
 
     var colorKeys = [
       'KEY_COLOR_CHASSIS_BG',
@@ -386,6 +435,10 @@ module.exports = function(minified) {
     var quietHourKeys = [
       'KEY_QUIET_START_HOUR',
       'KEY_QUIET_END_HOUR'
+    ];
+    var inactiveDetailKeys = [
+      'KEY_INACTIVE_MINUTES',
+      'KEY_INACTIVE_FOLLOW_SLEEP'
     ];
 
     function syncChineseOptions() {
@@ -419,6 +472,11 @@ module.exports = function(minified) {
       setVisible(soundDetailKeys, soundOn);
       setVisible(quietHourKeys, quietOn);
       setVisible(['KEY_QUIET_DISABLE_ANIM'], followOn || quietOn);
+    }
+
+    function syncInactiveOptions() {
+      var modeVal = inactiveMode ? String(inactiveMode.get()) : '0';
+      setVisible(inactiveDetailKeys, modeVal !== '0');
     }
 
     if (isBW) {
@@ -478,9 +536,13 @@ module.exports = function(minified) {
     if (quietEnabled) {
       quietEnabled.on('change', syncAnimAndSound);
     }
+    if (inactiveMode) {
+      inactiveMode.on('change', syncInactiveOptions);
+    }
 
     applyLanguage(langSelect ? langSelect.get() : 'zh', hasSpeaker);
     syncChineseOptions();
     syncAnimAndSound();
+    syncInactiveOptions();
   });
 };

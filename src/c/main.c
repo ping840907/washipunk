@@ -10,6 +10,9 @@
 
 #define ANIM_STEP_MS 33
 #define ANIM_DURATION_MS 540
+#define SHUTTER_ANIM_MS 520
+#define IDLE_ACCEL_DELTA_THRESH 140
+#define IDLE_VMC_THRESH 15
 
 static Window *s_window;
 static Layer *s_canvas_layer;
@@ -19,6 +22,19 @@ static AppTimer *s_anim_timer;
 static bool s_initialized = false;
 static int s_min_anim_dur[4] = { 360, 360, 360, 360 };
 static int s_week_anim_dur = 380;
+
+// Inactivity & shutter sleep state
+static bool s_is_inactive = false;
+static uint8_t s_idle_minutes = 0;
+static bool s_manual_wake_grace = false;
+static int s_shutter_target = 0;
+static bool s_has_last_accel = false;
+static int16_t s_last_ax = 0;
+static int16_t s_last_ay = 0;
+static int16_t s_last_az = 0;
+static bool s_tap_subscribed = false;
+static bool s_backlight_subscribed = false;
+static bool s_focus_subscribed = false;
 
 static void fill_minute_slots(int minute, bool uppercase, bool use_nian_sa,
                               bool pad_zero, bool use_arabic, bool min_zheng_ban,
@@ -90,6 +106,9 @@ static void settle_all_anims(WatchDisplayState *st) {
 }
 
 static bool any_anim_active(const WatchDisplayState *st) {
+    if (st->shutter_close_p != s_shutter_target) {
+        return true;
+    }
     if (st->hour_anim_p < 1000 || st->week_anim_p < 1000 || st->date_anim_p < 1000) {
         return true;
     }
@@ -141,6 +160,22 @@ static void anim_timer_cb(void *context) {
         memcpy(s_state.prev_date, s_state.date, sizeof(s_state.date));
     }
 
+    if (s_state.shutter_close_p != s_shutter_target) {
+        int sstep = (ANIM_STEP_MS * 1000) / SHUTTER_ANIM_MS;
+        if (sstep < 1) sstep = 1;
+        if (s_state.shutter_close_p < s_shutter_target) {
+            s_state.shutter_close_p += sstep;
+            if (s_state.shutter_close_p >= s_shutter_target) {
+                s_state.shutter_close_p = s_shutter_target;
+            }
+        } else {
+            s_state.shutter_close_p -= sstep;
+            if (s_state.shutter_close_p <= s_shutter_target) {
+                s_state.shutter_close_p = s_shutter_target;
+            }
+        }
+    }
+
     if (s_canvas_layer) {
         layer_mark_dirty(s_canvas_layer);
     }
@@ -166,7 +201,23 @@ static bool is_in_quiet_hours(int hour, bool enabled, uint8_t start_hour, uint8_
     }
     return (hour >= start_hour || hour < end_hour);
 }
+
+static bool is_quiet_now(int hour) {
+    bool in_quiet_hours = is_in_quiet_hours(hour, s_settings.quiet_hours_enabled,
+                                            s_settings.quiet_start_hour, s_settings.quiet_end_hour);
+    bool in_system_quiet = s_settings.follow_quiet_time && quiet_time_is_active();
+    return in_quiet_hours || in_system_quiet;
+}
 #endif
+
+static bool is_anim_suppressed_by_quiet(int hour) {
+#ifdef PBL_SPEAKER
+    return s_settings.sound_enabled && s_settings.quiet_disable_anim && is_quiet_now(hour);
+#else
+    (void)hour;
+    return false;
+#endif
+}
 
 static void refresh_time(struct tm *t, bool animate) {
     if (!t) return;
@@ -192,10 +243,7 @@ static void refresh_time(struct tm *t, bool animate) {
     bool is_quiet = false;
     bool allow_anim = animate && s_settings.animation_enabled;
     if (allow_anim) {
-        bool in_quiet_hours = is_in_quiet_hours(t->tm_hour, s_settings.quiet_hours_enabled,
-                                                s_settings.quiet_start_hour, s_settings.quiet_end_hour);
-        bool in_system_quiet = s_settings.follow_quiet_time && quiet_time_is_active();
-        is_quiet = in_quiet_hours || in_system_quiet;
+        is_quiet = is_quiet_now(t->tm_hour);
         if (s_settings.sound_enabled && s_settings.quiet_disable_anim && is_quiet) {
             allow_anim = false;
         }
@@ -301,7 +349,9 @@ static void refresh_time(struct tm *t, bool animate) {
         s_state = next_st;
         settle_previous_state(&s_state);
         settle_all_anims(&s_state);
-        stop_anim_timer();
+        if (!any_anim_active(&s_state)) {
+            stop_anim_timer();
+        }
 #ifdef PBL_SPEAKER
         audio_stop();
 #endif
@@ -312,7 +362,261 @@ static void refresh_time(struct tm *t, bool animate) {
     }
 }
 
+// ==================== Inactivity Detection & Wake ====================
+
+static void snapshot_accel_baseline(void) {
+    AccelData ad;
+    if (accel_service_peek(&ad) == 0) {
+        s_last_ax = ad.x;
+        s_last_ay = ad.y;
+        s_last_az = ad.z;
+        s_has_last_accel = true;
+    }
+}
+
+static bool is_system_sleeping(void) {
+#if defined(PBL_HEALTH)
+    if (!s_settings.inactive_follow_sleep) return false;
+    HealthActivityMask mask = health_service_peek_current_activities();
+    return (mask & (HealthActivitySleep | HealthActivityRestfulSleep)) != 0;
+#else
+    return false;
+#endif
+}
+
+static bool check_minute_had_movement(void) {
+    bool accel_ok = false;
+    bool accel_moved = false;
+    AccelData ad;
+    if (accel_service_peek(&ad) == 0) {
+        accel_ok = true;
+        if (!s_has_last_accel) {
+            accel_moved = true;
+        } else {
+            int dx = ad.x - s_last_ax; if (dx < 0) dx = -dx;
+            int dy = ad.y - s_last_ay; if (dy < 0) dy = -dy;
+            int dz = ad.z - s_last_az; if (dz < 0) dz = -dz;
+            if (dx + dy + dz > IDLE_ACCEL_DELTA_THRESH) {
+                accel_moved = true;
+            }
+        }
+        s_last_ax = ad.x;
+        s_last_ay = ad.y;
+        s_last_az = ad.z;
+        s_has_last_accel = true;
+    }
+
+#if defined(PBL_HEALTH)
+    time_t end = time(NULL);
+    time_t start = end - 120;
+    HealthMinuteData rec[2];
+    uint32_t count = health_service_get_minute_history(rec, 2, &start, &end);
+    if (count > 0) {
+        for (int i = (int)count - 1; i >= 0; i--) {
+            if (!rec[i].is_invalid) {
+                return (rec[i].steps > 0 || rec[i].vmc > IDLE_VMC_THRESH || accel_moved);
+            }
+        }
+    }
+#endif
+
+    return accel_ok ? accel_moved : false;
+}
+
+static void wake_from_inactivity(bool manual_wake);
+
+static void accel_tap_handler(AccelAxisType axis, int32_t direction) {
+    (void)axis;
+    (void)direction;
+    wake_from_inactivity(true);
+}
+
+static void set_tap_wake_enabled(bool enable) {
+    if (enable && !s_tap_subscribed) {
+        accel_tap_service_subscribe(accel_tap_handler);
+        s_tap_subscribed = true;
+    } else if (!enable && s_tap_subscribed) {
+        accel_tap_service_unsubscribe();
+        s_tap_subscribed = false;
+    }
+}
+
+static void backlight_handler(bool on) {
+    if (on) {
+        wake_from_inactivity(true);
+    }
+}
+
+static void app_focus_did_focus(bool in_focus) {
+    if (in_focus) {
+        wake_from_inactivity(true);
+    }
+}
+
+static void sync_inactivity_services(void) {
+    bool enabled = (s_settings.inactive_mode != INACTIVE_MODE_OFF);
+    if (enabled) {
+        if (!s_backlight_subscribed) {
+            backlight_service_subscribe(backlight_handler);
+            s_backlight_subscribed = true;
+        }
+        if (!s_focus_subscribed) {
+            app_focus_service_subscribe_handlers((AppFocusHandlers) {
+                .did_focus = app_focus_did_focus,
+            });
+            s_focus_subscribed = true;
+        }
+        set_tap_wake_enabled(s_is_inactive);
+    } else {
+        if (s_backlight_subscribed) {
+            backlight_service_unsubscribe();
+            s_backlight_subscribed = false;
+        }
+        if (s_focus_subscribed) {
+            app_focus_service_unsubscribe();
+            s_focus_subscribed = false;
+        }
+        set_tap_wake_enabled(false);
+        s_is_inactive = false;
+        s_idle_minutes = 0;
+        s_manual_wake_grace = false;
+        s_shutter_target = 0;
+        s_state.shutter_close_p = 0;
+    }
+}
+
+static void enter_inactive(struct tm *t) {
+    s_is_inactive = true;
+    s_manual_wake_grace = false;
+    set_tap_wake_enabled(true);
+
+    if (s_settings.inactive_mode == INACTIVE_MODE_SHUTTER) {
+        s_shutter_target = 1000;
+        bool allow_anim = s_settings.animation_enabled &&
+                          (!t || !is_anim_suppressed_by_quiet(t->tm_hour));
+        if (allow_anim && s_state.shutter_close_p < 1000) {
+            stop_anim_timer();
+            s_anim_timer = app_timer_register(ANIM_STEP_MS, anim_timer_cb, NULL);
+        } else {
+            s_state.shutter_close_p = 1000;
+            settle_previous_state(&s_state);
+            settle_all_anims(&s_state);
+            stop_anim_timer();
+        }
+#ifdef PBL_SPEAKER
+        audio_stop();
+#endif
+        if (s_canvas_layer) {
+            layer_mark_dirty(s_canvas_layer);
+        }
+    }
+}
+
+static void wake_from_inactivity(bool manual_wake) {
+    bool was_inactive = s_is_inactive;
+    bool was_shutter_down = (s_state.shutter_close_p > 0 || s_shutter_target > 0);
+
+    s_is_inactive = false;
+    s_idle_minutes = 0;
+    if (manual_wake) {
+        s_manual_wake_grace = true;
+    }
+    set_tap_wake_enabled(false);
+    snapshot_accel_baseline();
+
+    if (!was_inactive && !was_shutter_down) {
+        return;
+    }
+
+    if (was_shutter_down) {
+        time_t now = time(NULL);
+        struct tm *t = localtime(&now);
+        if (t) {
+            compute_target_state(t, &s_state);
+            settle_previous_state(&s_state);
+            settle_all_anims(&s_state);
+        }
+        s_shutter_target = 0;
+        bool allow_anim = s_settings.animation_enabled &&
+                          (!t || !is_anim_suppressed_by_quiet(t->tm_hour));
+        if (allow_anim && s_state.shutter_close_p > 0) {
+            stop_anim_timer();
+            s_anim_timer = app_timer_register(ANIM_STEP_MS, anim_timer_cb, NULL);
+#ifdef PBL_SPEAKER
+            bool is_quiet = t ? is_quiet_now(t->tm_hour) : false;
+            if (s_settings.sound_enabled && !is_quiet && s_settings.sound_volume > 0) {
+                uint16_t play_tread_ms = s_settings.sfx_tread_enabled ? SHUTTER_ANIM_MS : 0;
+                uint16_t play_gear_ms  = s_settings.sfx_gear_enabled  ? SHUTTER_ANIM_MS : 0;
+                uint16_t play_flip_ms  = s_settings.sfx_flip_enabled  ? 140 : 0;
+                if (play_tread_ms > 0 || play_gear_ms > 0 || play_flip_ms > 0) {
+                    audio_play_anim(play_tread_ms, play_gear_ms, play_flip_ms,
+                                    play_flip_ms > 0 ? 1 : 0,
+                                    s_settings.sound_volume);
+                }
+            }
+#endif
+        } else {
+            s_state.shutter_close_p = 0;
+            stop_anim_timer();
+#ifdef PBL_SPEAKER
+            audio_stop();
+#endif
+        }
+        if (s_canvas_layer) {
+            layer_mark_dirty(s_canvas_layer);
+        }
+    }
+}
+
 static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
+    (void)units_changed;
+
+    if (s_settings.inactive_mode != INACTIVE_MODE_OFF) {
+        bool sleeping = is_system_sleeping();
+        bool moved = check_minute_had_movement();
+
+        if (s_is_inactive) {
+            if (moved && !sleeping) {
+                bool was_shutter = (s_state.shutter_close_p > 0 || s_shutter_target > 0);
+                wake_from_inactivity(false);
+                if (was_shutter) {
+                    return;
+                }
+            } else {
+                if (s_settings.inactive_mode == INACTIVE_MODE_SHUTTER) {
+                    if (s_shutter_target < 1000) {
+                        enter_inactive(tick_time);
+                    }
+                    // Skip all per-minute drawing while shutter is closed
+                    return;
+                }
+                refresh_time(tick_time, false);
+                return;
+            }
+        } else {
+            if (moved) {
+                s_idle_minutes = 0;
+                if (!sleeping) {
+                    s_manual_wake_grace = false;
+                }
+            } else if (s_idle_minutes < 255) {
+                s_idle_minutes++;
+            }
+
+            uint8_t thresh = s_settings.inactive_minutes > 0 ? s_settings.inactive_minutes : 10;
+            bool sleep_trigger = sleeping && (!s_manual_wake_grace || s_idle_minutes >= 2);
+            bool idle_trigger = (s_idle_minutes >= thresh);
+
+            if (sleep_trigger || idle_trigger) {
+                enter_inactive(tick_time);
+                if (s_settings.inactive_mode == INACTIVE_MODE_NO_ANIM) {
+                    refresh_time(tick_time, false);
+                }
+                return;
+            }
+        }
+    }
+
     refresh_time(tick_time, true);
 }
 
@@ -331,6 +635,14 @@ static void on_settings_changed(void) {
 #ifdef PBL_SPEAKER
     sync_audio_with_settings();
 #endif
+    s_is_inactive = false;
+    s_idle_minutes = 0;
+    s_manual_wake_grace = false;
+    s_shutter_target = 0;
+    s_state.shutter_close_p = 0;
+    sync_inactivity_services();
+    snapshot_accel_baseline();
+
     time_t now = time(NULL);
     struct tm *t = localtime(&now);
     refresh_time(t, false);
@@ -373,6 +685,8 @@ static void init(void) {
 #ifdef PBL_SPEAKER
     sync_audio_with_settings();
 #endif
+    snapshot_accel_baseline();
+    sync_inactivity_services();
 
     s_window = window_create();
     window_set_background_color(s_window, GColorBlack);
@@ -387,6 +701,15 @@ static void init(void) {
 
 static void deinit(void) {
     tick_timer_service_unsubscribe();
+    if (s_backlight_subscribed) {
+        backlight_service_unsubscribe();
+        s_backlight_subscribed = false;
+    }
+    if (s_focus_subscribed) {
+        app_focus_service_unsubscribe();
+        s_focus_subscribed = false;
+    }
+    set_tap_wake_enabled(false);
     stop_anim_timer();
     settings_deinit();
 #ifdef PBL_SPEAKER

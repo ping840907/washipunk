@@ -54,6 +54,9 @@ typedef struct {
     int week_anim_p;
     int min_anim_p[4];
     int date_anim_p;
+
+    // Sleep shutter closure 0..1000 (0 = fully open, 1000 = closed & interlocked)
+    int shutter_close_p;
 } WatchDisplayState;
 
 bool render_init(void);

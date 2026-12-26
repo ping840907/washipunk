@@ -62,7 +62,10 @@
       "KEY_JP_DAIJI": 29,
       "KEY_WEEKDAY_STYLE": 30,
       "KEY_FOLLOW_QUIET_TIME": 31,
-      "KEY_QUIET_DISABLE_ANIM": 32
+      "KEY_QUIET_DISABLE_ANIM": 32,
+      "KEY_INACTIVE_MODE": 33,
+      "KEY_INACTIVE_MINUTES": 34,
+      "KEY_INACTIVE_FOLLOW_SLEEP": 35
     },
     "resources": {
       "media": [

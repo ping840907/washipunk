@@ -87,6 +87,12 @@ Pebble.addEventListener('webviewclosed', function(e) {
     var wsNum = parseInt(wsVal, 10);
     dict.KEY_WEEKDAY_STYLE = { value: isNaN(wsNum) ? 0 : wsNum };
   }
+  if (Object.prototype.hasOwnProperty.call(dict, 'KEY_INACTIVE_MODE')) {
+    var imRaw = dict.KEY_INACTIVE_MODE;
+    var imVal = (typeof imRaw === 'object' && imRaw) ? imRaw.value : imRaw;
+    var imNum = parseInt(imVal, 10);
+    dict.KEY_INACTIVE_MODE = { value: isNaN(imNum) ? 0 : imNum };
+  }
   Pebble.sendAppMessage(Clay.prepareSettingsForAppMessage(dict), function() {
     console.log('Sent config data to Pebble');
   }, function(error) {

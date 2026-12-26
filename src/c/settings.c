@@ -88,6 +88,11 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_JP_DAIJI, &s_settings->jp_daiji, &changed);
     handle_u8_tuple(iter, MESSAGE_KEY_KEY_WEEKDAY_STYLE, &s_settings->weekday_style,
                     WEEKDAY_STYLE_ZH_LOWER, WEEKDAY_STYLE_JP, &changed);
+    handle_u8_tuple(iter, MESSAGE_KEY_KEY_INACTIVE_MODE, &s_settings->inactive_mode,
+                    INACTIVE_MODE_OFF, INACTIVE_MODE_SHUTTER, &changed);
+    handle_u8_tuple(iter, MESSAGE_KEY_KEY_INACTIVE_MINUTES, &s_settings->inactive_minutes,
+                    1, 60, &changed);
+    handle_bool_tuple(iter, MESSAGE_KEY_KEY_INACTIVE_FOLLOW_SLEEP, &s_settings->inactive_follow_sleep, &changed);
 #ifdef PBL_SPEAKER
     handle_bool_tuple(iter, MESSAGE_KEY_KEY_SOUND_ENABLED, &s_settings->sound_enabled, &changed);
     handle_u8_tuple(iter, MESSAGE_KEY_KEY_SOUND_VOLUME, &s_settings->sound_volume, 0, 100, &changed);
@@ -147,6 +152,12 @@ void settings_init(WatchSettings *settings, SettingsChangedCallback on_changed) 
     s_settings->quiet_end_hour = read_u8_or_default(MESSAGE_KEY_KEY_QUIET_END_HOUR, 7, 0, 23);
     s_settings->quiet_disable_anim = read_bool_or_default(MESSAGE_KEY_KEY_QUIET_DISABLE_ANIM, false);
 #endif
+    s_settings->inactive_mode = read_u8_or_default(MESSAGE_KEY_KEY_INACTIVE_MODE,
+                                                   INACTIVE_MODE_OFF,
+                                                   INACTIVE_MODE_OFF,
+                                                   INACTIVE_MODE_SHUTTER);
+    s_settings->inactive_minutes = read_u8_or_default(MESSAGE_KEY_KEY_INACTIVE_MINUTES, 10, 1, 60);
+    s_settings->inactive_follow_sleep = read_bool_or_default(MESSAGE_KEY_KEY_INACTIVE_FOLLOW_SLEEP, true);
     s_settings->min_slope_reverse = read_bool_or_default(MESSAGE_KEY_KEY_MIN_SLOPE_REVERSE, false);
     s_settings->use_arabic = read_bool_or_default(MESSAGE_KEY_KEY_USE_ARABIC, false);
     s_settings->min_zheng_ban = read_bool_or_default(MESSAGE_KEY_KEY_MIN_ZHENG_BAN, true);
@@ -170,7 +181,7 @@ void settings_init(WatchSettings *settings, SettingsChangedCallback on_changed) 
 
     app_message_register_inbox_received(inbox_received_handler);
     app_message_register_inbox_dropped(inbox_dropped_handler);
-    app_message_open(512, 64);
+    app_message_open(640, 64);
 }
 
 void settings_deinit(void) {

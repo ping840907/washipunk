@@ -95,6 +95,13 @@ static const int MIN_BELT_CX[4] = { 23, 55, 87, 120 };
 
 #define GEAR_LUT_MAX_R 13
 
+#define SHUTTER_TOOTH_H     7
+#define SHUTTER_HALF_CREST  5
+#define SHUTTER_SLOPE       6
+#define SHUTTER_HALF_VALLEY 5
+#define SHUTTER_SLAT_H      14
+#define SHUTTER_RAIL_W      4
+
 #elif defined(PBL_PLATFORM_GABBRO)
 // ---- 260x260 Color Round (gabbro) ----
 #define SCREEN_W 260
@@ -184,6 +191,13 @@ static const int MIN_BELT_CX[4] = { 48, 102, 157, 212 };
 
 #define GEAR_LUT_MAX_R 17
 
+#define SHUTTER_TOOTH_H     11
+#define SHUTTER_HALF_CREST  7
+#define SHUTTER_SLOPE       9
+#define SHUTTER_HALF_VALLEY 7
+#define SHUTTER_SLAT_H      20
+#define SHUTTER_RAIL_W      0
+
 #else
 // ---- 200x228 Color Rectangular (emery - original exact layout) ----
 #define SCREEN_W 200
@@ -269,6 +283,13 @@ static const int MIN_BELT_CX[4] = { 31, 77, 123, 169 };
 #define DATE_NOTCH_W 5
 
 #define GEAR_LUT_MAX_R 17
+
+#define SHUTTER_TOOTH_H     10
+#define SHUTTER_HALF_CREST  6
+#define SHUTTER_SLOPE       8
+#define SHUTTER_HALF_VALLEY 6
+#define SHUTTER_SLAT_H      18
+#define SHUTTER_RAIL_W      5
 #endif
 
 // ==================== Monochrome Ordered-Dither Tokens ====================
@@ -3352,6 +3373,361 @@ static void draw_date_section(const FbCanvas *c,
     }
 }
 
+// ==================== Interlocking Flat Sleep Shutters ====================
+
+static int shutter_seam_offset(int x) {
+    const int half_period = SHUTTER_HALF_CREST + SHUTTER_SLOPE + SHUTTER_HALF_VALLEY;
+    const int period = half_period * 2;
+    int d = x - (SCREEN_W / 2);
+    if (d < 0) d = -d;
+    int r = d % period;
+    if (r > half_period) r = period - r;
+    if (r <= SHUTTER_HALF_CREST) {
+        return SHUTTER_TOOTH_H;
+    }
+    if (r < SHUTTER_HALF_CREST + SHUTTER_SLOPE) {
+        int t = r - SHUTTER_HALF_CREST;
+        return SHUTTER_TOOTH_H - (2 * SHUTTER_TOOTH_H * t + SHUTTER_SLOPE / 2) / SHUTTER_SLOPE;
+    }
+    return -SHUTTER_TOOTH_H;
+}
+
+static void draw_sleep_shutter(const FbCanvas *c,
+                               const WatchDisplayState *state,
+                               const ResolvedTheme *rt) {
+    int p = state->shutter_close_p;
+    if (p <= 0) return;
+    if (p > 1000) p = 1000;
+
+    int eased = ease_in_out_quad(p);
+    int y_mid = SCREEN_H / 2;
+    int travel = y_mid + SHUTTER_TOOTH_H + 3;
+    int shift = (travel * (1000 - eased) + 500) / 1000;
+    bool rev = state->min_slope_reverse;
+
+    int16_t seam_y[SCREEN_W];
+    uint8_t top_step[SCREEN_W];
+    uint8_t bot_step[SCREEN_W];
+    for (int x = 0; x < SCREEN_W; x++) {
+        seam_y[x] = (int16_t)(y_mid + shutter_seam_offset(x));
+    }
+    for (int x = 0; x < SCREEN_W; x++) {
+        int s = seam_y[x];
+        int sp = (x > 0) ? seam_y[x - 1] : s;
+        int sn = (x + 1 < SCREEN_W) ? seam_y[x + 1] : s;
+        int slo = s;
+        if (sp < slo) slo = sp;
+        if (sn < slo) slo = sn;
+        int shi = s;
+        if (sp > shi) shi = sp;
+        if (sn > shi) shi = sn;
+        top_step[x] = (uint8_t)(s - slo);
+        bot_step[x] = (uint8_t)(shi - s);
+    }
+
+#ifdef PBL_BW
+    // High-contrast monochrome alignment: crisp white machined jaws + dark brushed-iron slats
+    const uint8_t jaw_base   = TONE_WHITE;
+    const uint8_t jaw_hi     = TONE_WHITE;
+    const uint8_t jaw_lo     = TONE_MID;
+    const uint8_t slat_base  = TONE_BLACK;
+    const uint8_t slat_grain = TONE_WHITE;
+    const uint8_t slat_hi    = TONE_WHITE;
+    const uint8_t slat_lo    = TONE_BLACK;
+    const uint8_t slot_bg    = TONE_DARK;
+    const uint8_t seam_col   = TONE_BLACK;
+    const uint8_t shadow_col = TONE_BLACK;
+    const uint8_t accent_col = TONE_BLACK;
+#else
+    // Color alignment: plaque-material machined jaws + chassis-style brushed dark-steel slats
+    const uint8_t jaw_base   = rt->plaque_base;
+    const uint8_t jaw_hi     = rt->plaque_hi;
+    const uint8_t jaw_lo     = rt->plaque_lo;
+    const uint8_t slat_base  = rt->mech;
+    const uint8_t slat_grain = rt->mech_lo;
+    const uint8_t slat_hi    = rt->mech_hi;
+    const uint8_t slat_lo    = rt->mech_lo;
+    const uint8_t slot_bg    = rt->chassis_bg;
+    const uint8_t seam_col   = GColorBlackARGB8;
+    const uint8_t shadow_col = GColorBlackARGB8;
+    const uint8_t accent_col = rt->accent;
+#endif
+
+    // Header height gives clean solid room behind the trapezoidal jaw (matching plaque proportions)
+    const int header_h = SHUTTER_TOOTH_H + (SCREEN_W < 180 ? 10 : 14);
+    const int top_base = y_mid - shift;
+    const int bot_base = y_mid + shift;
+    const int half_period = SHUTTER_HALF_CREST + SHUTTER_SLOPE + SHUTTER_HALF_VALLEY;
+    const int period = half_period * 2;
+
+    // Precompute per-slat horizontal washi inlay window bounds [x0, x1] at closed rest position
+    // so rigid slats maintain constant width and never stretch/shrink while sliding on round gabbro
+    int16_t slat_win_x0[2][12];
+    int16_t slat_win_x1[2][12];
+    for (int half = 0; half < 2; half++) {
+        for (int si = 0; si < 12; si++) {
+#if SHUTTER_RAIL_W > 0
+            (void)si;
+            int x_pad = (SCREEN_W < 180) ? (SHUTTER_RAIL_W + 8) : (SHUTTER_RAIL_W + 13);
+            slat_win_x0[half][si] = (int16_t)x_pad;
+            slat_win_x1[half][si] = (int16_t)(SCREEN_W - 1 - x_pad);
+#else
+            int top_d = header_h + si * SHUTTER_SLAT_H;
+            int y_a = (half == 0) ? (y_mid - (top_d + SHUTTER_SLAT_H - 2))
+                                  : (y_mid + top_d + 1);
+            int y_b = (half == 0) ? (y_mid - (top_d + 1))
+                                  : (y_mid + top_d + SHUTTER_SLAT_H - 2);
+            if (y_a < 0) y_a = 0;
+            if (y_a >= SCREEN_H) y_a = SCREEN_H - 1;
+            if (y_b < 0) y_b = 0;
+            if (y_b >= SCREEN_H) y_b = SCREEN_H - 1;
+            int lim_l = (int)c->min_x[y_a];
+            if ((int)c->min_x[y_b] > lim_l) lim_l = (int)c->min_x[y_b];
+            int lim_r = (int)c->max_x[y_a];
+            if ((int)c->max_x[y_b] < lim_r) lim_r = (int)c->max_x[y_b];
+            int wx0 = lim_l + 18;
+            int wx1 = lim_r - 18;
+            if (wx1 - wx0 >= 24) {
+                slat_win_x0[half][si] = (int16_t)wx0;
+                slat_win_x1[half][si] = (int16_t)wx1;
+            } else {
+                slat_win_x0[half][si] = 1;
+                slat_win_x1[half][si] = 0;
+            }
+#endif
+        }
+    }
+
+    for (int py = 0; py < SCREEN_H; py++) {
+        int x0 = 0, x1 = SCREEN_W;
+        uint8_t *row;
+        if (!fb_clip_row_x(c, py, &x0, &x1, &row)) continue;
+
+        int y_hash = py * 139;
+
+        for (int px = x0; px < x1; px++) {
+            int s = seam_y[px];
+            int te = s - shift;
+            int be = s + shift;
+
+            if (py <= te || py >= be) {
+                bool is_top = (py <= te);
+                int dy = is_top ? (te - py) : (py - be);
+                int st = is_top ? top_step[px] : bot_step[px];
+                int bw = (st > 1) ? ((st + 1) / 2) : 1;
+                int bev = (st > 1) ? 2 : 1;
+                int dist = is_top ? (top_base - py) : (py - bot_base);
+                uint8_t col;
+
+                if (dy < bw) {
+                    // Bold 1px black interlocking jaw contour (matches plaque & block outlines)
+                    col = seam_col;
+                } else if (dy < bw + bev) {
+                    // Crisp machined bevel along the trapezoidal teeth
+                    col = is_top ? jaw_lo : jaw_hi;
+                } else if (dist < header_h) {
+                    // Machined flat interlocking jaw plate (styled identically to draw_slanted_plaque)
+                    int jaw_back = header_h - dist; // distance from back edge of jaw (1..header_h)
+                    if (jaw_back == 1) {
+                        col = seam_col;
+                    } else if (jaw_back == 2) {
+                        col = is_top ? jaw_hi : jaw_lo;
+                    } else if (jaw_back == 4 && px > SHUTTER_RAIL_W + 6 && px < SCREEN_W - SHUTTER_RAIL_W - 7) {
+                        // Signature recessed double-line hairline inset (matches plaque inner frame)
+                        col = is_top ? jaw_lo : jaw_hi;
+                    } else {
+#ifdef PBL_BW
+                        (void)y_hash;
+                        col = jaw_base;
+#else
+                        uint32_t h = (uint32_t)(px * 73 + y_hash + (px ^ py) * 19);
+                        if ((h & 63) == 0) {
+                            col = jaw_lo;
+                        } else if (((px & 7) == 0) && ((py & 3) == 0)) {
+                            col = rt->plaque_mid;
+                        } else {
+                            col = jaw_base;
+                        }
+#endif
+                        // Crisp alignment lock notch centered on each protruding trapezoidal tooth
+                        int d_cx = px - (SCREEN_W / 2);
+                        if (d_cx < 0) d_cx = -d_cx;
+                        int r_cx = d_cx % period;
+                        if (r_cx > half_period) r_cx = period - r_cx;
+                        int tooth_r = is_top ? r_cx : (half_period - r_cx);
+                        if (tooth_r <= 2 && dy >= bw + bev + 2 && dy <= bw + bev + 4) {
+                            if (tooth_r <= 1 && dy == bw + bev + 3) {
+                                col = accent_col;
+                            } else {
+                                col = seam_col;
+                            }
+                        }
+                    }
+                } else {
+                    // Flat rigid metal-framed rolling slats: 1px top + 1px bottom metal rim (2px combined joint)
+                    int slat_off = dist - header_h;
+                    int slat_idx = slat_off / SHUTTER_SLAT_H;
+                    int slat_local = slat_off % SHUTTER_SLAT_H;
+                    int slat_y = is_top ? (SHUTTER_SLAT_H - 1 - slat_local) : slat_local;
+                    int half_id = is_top ? 0 : 1;
+
+                    int wx0 = (slat_idx < 12) ? slat_win_x0[half_id][slat_idx] : 1;
+                    int wx1 = (slat_idx < 12) ? slat_win_x1[half_id][slat_idx] : 0;
+
+                    bool has_win = (wx0 < wx1);
+                    bool in_win_x = has_win && (px >= wx0 && px <= wx1);
+
+                    if (slat_y == 0) {
+                        // 1px upper metal rim / dark joint edge of this slat
+                        col = seam_col;
+                    } else if (slat_y == SHUTTER_SLAT_H - 1) {
+                        // 1px lower metal rim of this slat (meets next slat's slat_y==0 for exact 2px spacing)
+                        col = slat_base;
+                    } else if (in_win_x) {
+                        if (px == wx0 || px == wx1) {
+                            // 1px crisp vertical metal aperture edge
+                            col = seam_col;
+                        } else if ((px == wx0 + 1 || px == wx1 - 1) &&
+                                   (slat_y == 1 || slat_y == SHUTTER_SLAT_H - 2)) {
+                            // Subtle 1px inner chamfer corner matching watchface blocks
+                            col = slat_base;
+                        } else {
+                            // Authentic watchface washi paper surface (same recipe as draw_washi_rect)
+#ifdef PBL_BW
+                            col = rt->paper[0];
+#else
+                            uint32_t h = (uint32_t)(px * 73 + y_hash + (px ^ py) * 19);
+                            col = ((h & 63) == 0) ? rt->paper_speckle : rt->paper[0];
+#endif
+                        }
+                    } else if (slat_y == 1) {
+                        // Machined top highlight on the left/right steel screw shoulders
+#ifdef PBL_BW
+                        col = TONE_MID;
+#else
+                        col = slat_hi;
+#endif
+                    } else if (has_win && px == wx1 + 1) {
+                        // Right aperture lip highlight on steel shoulder
+#ifdef PBL_BW
+                        col = TONE_MID;
+#else
+                        col = slat_hi;
+#endif
+                    } else {
+                        // Rigid brushed steel screw-mounting shoulders
+                        int diag = rev ? (px - py) : (px + py);
+#ifdef PBL_BW
+                        if ((py & 1) == 0 && (diag & 15) == 0) {
+                            col = slat_grain;
+                        } else {
+                            col = slat_base;
+                        }
+#else
+                        if ((diag & 7) == 0 && (py & 1) == 0) {
+                            col = slat_grain;
+                        } else {
+                            col = slat_base;
+                        }
+#endif
+                    }
+                }
+                fb_put_pixel_row(row, px, py, col);
+            } else if (shift > 0) {
+                // Crisp 2px black drop shadow cast onto underlying dial while shutters glide
+                if (py <= te + 2 || py >= be - 2) {
+                    fb_put_pixel_row(row, px, py, shadow_col);
+                }
+            }
+        }
+    }
+
+    // Side structural guide rails (rectangular platforms, matching skeleton bridges)
+#if SHUTTER_RAIL_W > 0
+    for (int py = 0; py < SCREEN_H; py++) {
+        int te_l = seam_y[0] - shift;
+        int be_l = seam_y[0] + shift;
+        if (py <= te_l || py >= be_l) {
+            fb_fill_span(c, py, 0, SHUTTER_RAIL_W - 1, slat_base);
+            fb_put_pixel(c, SHUTTER_RAIL_W - 1, py, seam_col);
+            fb_put_pixel(c, SHUTTER_RAIL_W, py, slat_hi);
+
+            fb_put_pixel(c, SCREEN_W - SHUTTER_RAIL_W - 1, py, slat_hi);
+            fb_put_pixel(c, SCREEN_W - SHUTTER_RAIL_W, py, seam_col);
+            fb_fill_span(c, py, SCREEN_W - SHUTTER_RAIL_W + 1, SCREEN_W, slat_base);
+        }
+    }
+#endif
+
+    // Signature watchmaker slotted screws anchored into each slat's rigid steel shoulders
+#if SHUTTER_RAIL_W > 0
+    const int screw_inset = (SCREEN_W < 180) ? 4 : 6;
+#endif
+    for (int half = 0; half < 2; half++) {
+        for (int slat_idx = 0; slat_idx < 12; slat_idx++) {
+            int center_dist = header_h + slat_idx * SHUTTER_SLAT_H + (SHUTTER_SLAT_H / 2);
+            int ry = (half == 0) ? (top_base - center_dist) : (bot_base + center_dist);
+            if (ry < 5 || ry > SCREEN_H - 6) continue;
+
+#if SHUTTER_RAIL_W > 0
+            int rx_l = SHUTTER_RAIL_W + screw_inset;
+            int rx_r = SCREEN_W - SHUTTER_RAIL_W - screw_inset - 1;
+            draw_screw(c, rt, rx_l, ry);
+            draw_screw(c, rt, rx_r, ry);
+#else
+            int wx0 = slat_win_x0[half][slat_idx];
+            int wx1 = slat_win_x1[half][slat_idx];
+            int rx_l, rx_r;
+            if (wx0 < wx1) {
+                rx_l = wx0 - 6;
+                rx_r = wx1 + 6;
+            } else {
+                int ry_closed = (half == 0) ? (y_mid - center_dist) : (y_mid + center_dist);
+                if (ry_closed < 5 || ry_closed > SCREEN_H - 6) continue;
+                int row_min = (int)c->min_x[ry_closed];
+                int row_max = (int)c->max_x[ry_closed];
+                if (row_max - row_min < 54) continue;
+                rx_l = row_min + 13;
+                rx_r = row_max - 13;
+            }
+            if (rx_l >= (int)c->min_x[ry] + 2 && rx_l <= (int)c->max_x[ry] - 2) {
+                draw_screw(c, rt, rx_l, ry);
+            }
+            if (rx_r >= (int)c->min_x[ry] + 2 && rx_r <= (int)c->max_x[ry] - 2) {
+                draw_screw(c, rt, rx_r, ry);
+            }
+#endif
+        }
+    }
+
+    // Signature watchmaker screws / accent jewel bearings anchored along the machined jaw bar
+    const int jaw_mid_dist = SHUTTER_TOOTH_H + (header_h - SHUTTER_TOOTH_H) / 2;
+    for (int half = 0; half < 2; half++) {
+        int jy = (half == 0) ? (top_base - jaw_mid_dist) : (bot_base + jaw_mid_dist);
+        if (jy < 5 || jy > SCREEN_H - 6) continue;
+        draw_roller_bearing(c, rt, SCREEN_W / 2, jy);
+#if SHUTTER_RAIL_W > 0
+        int sx_l = SHUTTER_RAIL_W + screw_inset;
+        int sx_r = SCREEN_W - SHUTTER_RAIL_W - screw_inset - 1;
+        draw_screw(c, rt, sx_l, jy);
+        draw_screw(c, rt, sx_r, jy);
+#else
+        int jy_closed = (half == 0) ? (y_mid - jaw_mid_dist) : (y_mid + jaw_mid_dist);
+        int sx_l = (int)c->min_x[jy_closed] + 22;
+        int sx_r = (int)c->max_x[jy_closed] - 22;
+        if (sx_l >= (int)c->min_x[jy] + 2 && sx_l <= (int)c->max_x[jy] - 2) {
+            draw_screw(c, rt, sx_l, jy);
+        }
+        if (sx_r >= (int)c->min_x[jy] + 2 && sx_r <= (int)c->max_x[jy] - 2) {
+            draw_screw(c, rt, sx_r, jy);
+        }
+#endif
+    }
+
+    (void)slat_lo;
+    (void)slot_bg;
+}
+
 // ==================== Full Frame Render ====================
 
 void render_draw(GContext *ctx, const WatchDisplayState *state) {
@@ -3375,11 +3751,16 @@ void render_draw(GContext *ctx, const WatchDisplayState *state) {
 
     const ResolvedTheme *rt = get_resolved_theme(state);
 
-    draw_mechanical_chassis(&canvas, state, rt);
-    draw_hour_section(&canvas, state, rt);
-    draw_weekday_tread(&canvas, state, rt);
-    draw_minute_treads(&canvas, state, rt);
-    draw_date_section(&canvas, state, rt);
+    if (state->shutter_close_p < 1000) {
+        draw_mechanical_chassis(&canvas, state, rt);
+        draw_hour_section(&canvas, state, rt);
+        draw_weekday_tread(&canvas, state, rt);
+        draw_minute_treads(&canvas, state, rt);
+        draw_date_section(&canvas, state, rt);
+    }
+    if (state->shutter_close_p > 0) {
+        draw_sleep_shutter(&canvas, state, rt);
+    }
     draw_case_bezel(&canvas, rt);
 
     graphics_release_frame_buffer(ctx, fb);
