@@ -11,6 +11,9 @@
 #define ANIM_STEP_MS 33
 #define ANIM_DURATION_MS 540
 #define SHUTTER_ANIM_MS 520
+#define SHUTTER_PEEK_MS 8000
+#define SHUTTER_PEEK_BL_OFF_MS 3000
+#define SHUTTER_TAP_ARM_MS 1500
 #define IDLE_ACCEL_DELTA_THRESH 140
 #define IDLE_VMC_THRESH 15
 
@@ -19,6 +22,8 @@ static Layer *s_canvas_layer;
 static WatchSettings s_settings;
 static WatchDisplayState s_state;
 static AppTimer *s_anim_timer;
+static AppTimer *s_reclose_timer;
+static AppTimer *s_tap_arm_timer;
 static bool s_initialized = false;
 static int s_min_anim_dur[4] = { 360, 360, 360, 360 };
 static int s_week_anim_dur = 380;
@@ -26,15 +31,18 @@ static int s_week_anim_dur = 380;
 // Power-saving & shutter state
 static bool s_idle_active = false;
 static uint8_t s_idle_minutes = 0;
-static bool s_manual_wake_grace = false;
 static int s_shutter_target = 0;
 static bool s_has_last_accel = false;
 static int16_t s_last_ax = 0;
 static int16_t s_last_ay = 0;
 static int16_t s_last_az = 0;
+static bool s_tick_subscribed = false;
+static bool s_ignore_next_sync_tick = false;
 static bool s_tap_subscribed = false;
 static bool s_backlight_subscribed = false;
 static bool s_focus_subscribed = false;
+
+static void schedule_tap_arm_timer(void);
 
 static void fill_minute_slots(int minute, bool uppercase, bool use_nian_sa,
                               bool pad_zero, bool use_arabic, bool min_zheng_ban,
@@ -167,6 +175,9 @@ static void anim_timer_cb(void *context) {
             s_state.shutter_close_p += sstep;
             if (s_state.shutter_close_p >= s_shutter_target) {
                 s_state.shutter_close_p = s_shutter_target;
+                if (s_shutter_target == 1000) {
+                    schedule_tap_arm_timer();
+                }
             }
         } else {
             s_state.shutter_close_p -= sstep;
@@ -409,12 +420,41 @@ static bool check_minute_had_movement(void) {
     return false;
 }
 
-static void wake_from_power_save(bool manual_wake);
+static void tick_handler(struct tm *tick_time, TimeUnits units_changed);
+static void enter_shutter(void);
+static void wake_from_power_save(void);
+
+static void set_minute_tick_enabled(bool enable) {
+    if (enable && !s_tick_subscribed) {
+        // Pebble OS invokes tick_handler synchronously on subscribe; ignore that synthetic tick
+        s_ignore_next_sync_tick = true;
+        tick_timer_service_subscribe(MINUTE_UNIT, tick_handler);
+        s_ignore_next_sync_tick = false;
+        s_tick_subscribed = true;
+    } else if (!enable && s_tick_subscribed) {
+        tick_timer_service_unsubscribe();
+        s_tick_subscribed = false;
+    }
+}
+
+static void stop_reclose_timer(void) {
+    if (s_reclose_timer) {
+        app_timer_cancel(s_reclose_timer);
+        s_reclose_timer = NULL;
+    }
+}
+
+static void stop_tap_arm_timer(void) {
+    if (s_tap_arm_timer) {
+        app_timer_cancel(s_tap_arm_timer);
+        s_tap_arm_timer = NULL;
+    }
+}
 
 static void accel_tap_handler(AccelAxisType axis, int32_t direction) {
     (void)axis;
     (void)direction;
-    wake_from_power_save(true);
+    wake_from_power_save();
 }
 
 static void set_tap_wake_enabled(bool enable) {
@@ -427,15 +467,53 @@ static void set_tap_wake_enabled(bool enable) {
     }
 }
 
+static void tap_arm_timer_cb(void *context) {
+    (void)context;
+    s_tap_arm_timer = NULL;
+    if (s_shutter_target == 1000) {
+        set_tap_wake_enabled(true);
+    }
+}
+
+static void schedule_tap_arm_timer(void) {
+    stop_tap_arm_timer();
+    s_tap_arm_timer = app_timer_register(SHUTTER_TAP_ARM_MS, tap_arm_timer_cb, NULL);
+}
+
+static void reclose_timer_cb(void *context) {
+    (void)context;
+    s_reclose_timer = NULL;
+
+    time_t now = time(NULL);
+    struct tm *t = localtime(&now);
+    uint8_t env_lvl = get_env_power_level(t);
+    if (env_lvl == POWER_LEVEL_SHUTTER) {
+        enter_shutter();
+    } else {
+        set_minute_tick_enabled(true);
+        if (t) {
+            refresh_time(t, false, env_lvl >= POWER_LEVEL_MUTE);
+        }
+    }
+}
+
+static void schedule_reclose_timer(uint32_t delay_ms) {
+    stop_reclose_timer();
+    s_reclose_timer = app_timer_register(delay_ms, reclose_timer_cb, NULL);
+}
+
 static void backlight_handler(bool on) {
     if (on) {
-        wake_from_power_save(true);
+        wake_from_power_save();
+    } else if (s_reclose_timer) {
+        // Backlight turned off during a shutter peek: re-close promptly
+        schedule_reclose_timer(SHUTTER_PEEK_BL_OFF_MS);
     }
 }
 
 static void app_focus_did_focus(bool in_focus) {
     if (in_focus) {
-        wake_from_power_save(true);
+        wake_from_power_save();
     }
 }
 
@@ -458,7 +536,7 @@ static void sync_inactivity_services(void) {
             });
             s_focus_subscribed = true;
         }
-        set_tap_wake_enabled(s_idle_active || s_shutter_target > 0);
+        set_tap_wake_enabled(s_idle_active || (s_shutter_target == 1000 && s_state.shutter_close_p == 1000 && !s_tap_arm_timer));
     } else {
         if (s_backlight_subscribed) {
             backlight_service_unsubscribe();
@@ -468,19 +546,24 @@ static void sync_inactivity_services(void) {
             app_focus_service_unsubscribe();
             s_focus_subscribed = false;
         }
+        stop_reclose_timer();
+        stop_tap_arm_timer();
         set_tap_wake_enabled(false);
         s_idle_active = false;
         s_idle_minutes = 0;
-        s_manual_wake_grace = false;
         s_shutter_target = 0;
         s_state.shutter_close_p = 0;
     }
 }
 
 static void enter_shutter(void) {
-    s_manual_wake_grace = false;
+    stop_reclose_timer();
+    stop_tap_arm_timer();
     s_shutter_target = 1000;
-    set_tap_wake_enabled(true);
+    // Disarm tap wake during closing & settle so arm movement cannot abort closing
+    set_tap_wake_enabled(false);
+    // Guarantee zero per-minute time ticks while shutter is closed
+    set_minute_tick_enabled(false);
 
     if (s_settings.animation_enabled && s_state.shutter_close_p < 1000) {
         stop_anim_timer();
@@ -490,6 +573,7 @@ static void enter_shutter(void) {
         settle_previous_state(&s_state);
         settle_all_anims(&s_state);
         stop_anim_timer();
+        schedule_tap_arm_timer();
     }
 #ifdef PBL_SPEAKER
     audio_stop();
@@ -499,34 +583,52 @@ static void enter_shutter(void) {
     }
 }
 
-static void wake_from_power_save(bool manual_wake) {
+static void wake_from_power_save(void) {
     bool was_shutter_down = (s_state.shutter_close_p > 0 || s_shutter_target > 0);
 
+    stop_tap_arm_timer();
     s_idle_active = false;
     s_idle_minutes = 0;
-    if (manual_wake) {
-        s_manual_wake_grace = true;
-    }
     set_tap_wake_enabled(false);
     snapshot_accel_baseline();
 
+    time_t now = time(NULL);
+    struct tm *t = localtime(&now);
+    uint8_t env_lvl = get_env_power_level(t);
+
     if (!was_shutter_down) {
+        // If Quiet Time / Schedule / Sleep shutter is active (e.g. just toggled Quiet Time),
+        // schedule unconditional auto-close regardless of wrist motion
+        if (env_lvl == POWER_LEVEL_SHUTTER) {
+            set_minute_tick_enabled(false);
+            schedule_reclose_timer(SHUTTER_PEEK_MS);
+        } else {
+            stop_reclose_timer();
+            set_minute_tick_enabled(true);
+        }
         return;
     }
 
-    time_t now = time(NULL);
-    struct tm *t = localtime(&now);
     if (t) {
         compute_target_state(t, &s_state);
         settle_previous_state(&s_state);
         settle_all_anims(&s_state);
     }
     s_shutter_target = 0;
+
+    if (env_lvl == POWER_LEVEL_SHUTTER) {
+        // Brief peek during Quiet Time / Schedule / Sleep: stay tick-free & re-close unconditionally
+        set_minute_tick_enabled(false);
+        schedule_reclose_timer(SHUTTER_PEEK_MS);
+    } else {
+        stop_reclose_timer();
+        set_minute_tick_enabled(true);
+    }
+
     if (s_settings.animation_enabled && s_state.shutter_close_p > 0) {
         stop_anim_timer();
         s_anim_timer = app_timer_register(ANIM_STEP_MS, anim_timer_cb, NULL);
 #ifdef PBL_SPEAKER
-        uint8_t env_lvl = get_env_power_level(t);
         if (s_settings.sound_enabled && env_lvl == POWER_LEVEL_OFF && s_settings.sound_volume > 0) {
             uint16_t play_tread_ms = s_settings.sfx_tread_enabled ? SHUTTER_ANIM_MS : 0;
             uint16_t play_gear_ms  = s_settings.sfx_gear_enabled  ? SHUTTER_ANIM_MS : 0;
@@ -552,22 +654,17 @@ static void wake_from_power_save(bool manual_wake) {
 
 static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
     (void)units_changed;
-
-    uint8_t env_lvl = get_env_power_level(tick_time);
-    bool shutter_closed = (s_shutter_target == 1000);
-
-    // Already shut by Quiet Time / Schedule / Sleep: skip accel & Health reads and redraws
-    if (shutter_closed && env_lvl == POWER_LEVEL_SHUTTER) {
+    if (s_ignore_next_sync_tick) {
         return;
     }
 
-    if (env_lvl < POWER_LEVEL_SHUTTER) {
-        s_manual_wake_grace = false;
+    uint8_t env_lvl = get_env_power_level(tick_time);
+    if (env_lvl == POWER_LEVEL_SHUTTER) {
+        enter_shutter();
+        return;
     }
 
-    bool need_motion = (s_settings.rule_idle != POWER_LEVEL_OFF) ||
-                       (s_manual_wake_grace && env_lvl == POWER_LEVEL_SHUTTER);
-    if (need_motion) {
+    if (s_settings.rule_idle != POWER_LEVEL_OFF) {
         if (check_minute_had_movement()) {
             s_idle_minutes = 0;
         } else if (s_idle_minutes < 255) {
@@ -583,22 +680,8 @@ static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
     s_idle_active = idle_active;
 
     uint8_t eff = (env_lvl > idle_lvl) ? env_lvl : idle_lvl;
-
-    // Allow 2-minute peek grace after manual wake during Quiet Time / Schedule / Sleep shutter
-    if (eff == POWER_LEVEL_SHUTTER && idle_lvl < POWER_LEVEL_SHUTTER &&
-        s_manual_wake_grace && s_idle_minutes < 2) {
-        eff = POWER_LEVEL_NO_ANIM;
-    }
-
     if (eff == POWER_LEVEL_SHUTTER) {
-        if (s_shutter_target < 1000) {
-            enter_shutter();
-        }
-        return;
-    }
-
-    if (s_shutter_target > 0 || s_state.shutter_close_p > 0) {
-        wake_from_power_save(false);
+        enter_shutter();
         return;
     }
 
@@ -621,9 +704,10 @@ static void on_settings_changed(void) {
 #ifdef PBL_SPEAKER
     sync_audio_with_settings();
 #endif
+    stop_reclose_timer();
+    stop_tap_arm_timer();
     s_idle_active = false;
     s_idle_minutes = 0;
-    s_manual_wake_grace = false;
     s_shutter_target = 0;
     s_state.shutter_close_p = 0;
     sync_inactivity_services();
@@ -632,6 +716,13 @@ static void on_settings_changed(void) {
     time_t now = time(NULL);
     struct tm *t = localtime(&now);
     refresh_time(t, false, true);
+
+    if (get_env_power_level(t) == POWER_LEVEL_SHUTTER) {
+        set_minute_tick_enabled(false);
+        schedule_reclose_timer(SHUTTER_PEEK_MS);
+    } else {
+        set_minute_tick_enabled(true);
+    }
 }
 
 static void canvas_update_proc(Layer *layer, GContext *ctx) {
@@ -653,6 +744,8 @@ static void window_load(Window *window) {
 
 static void window_unload(Window *window) {
     stop_anim_timer();
+    stop_reclose_timer();
+    stop_tap_arm_timer();
 #ifdef PBL_SPEAKER
     audio_stop();
 #endif
@@ -682,11 +775,20 @@ static void init(void) {
     });
     window_stack_push(s_window, true);
 
-    tick_timer_service_subscribe(MINUTE_UNIT, tick_handler);
+    time_t now = time(NULL);
+    struct tm *t = localtime(&now);
+    if (get_env_power_level(t) == POWER_LEVEL_SHUTTER) {
+        set_minute_tick_enabled(false);
+        schedule_reclose_timer(SHUTTER_PEEK_MS);
+    } else {
+        set_minute_tick_enabled(true);
+    }
 }
 
 static void deinit(void) {
-    tick_timer_service_unsubscribe();
+    set_minute_tick_enabled(false);
+    stop_reclose_timer();
+    stop_tap_arm_timer();
     if (s_backlight_subscribed) {
         backlight_service_unsubscribe();
         s_backlight_subscribed = false;
