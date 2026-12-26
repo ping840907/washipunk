@@ -52,7 +52,6 @@
       "KEY_MIN_KE": 19,
       "KEY_SOUND_ENABLED": 20,
       "KEY_SOUND_VOLUME": 21,
-      "KEY_QUIET_HOURS_ENABLED": 22,
       "KEY_QUIET_START_HOUR": 23,
       "KEY_QUIET_END_HOUR": 24,
       "KEY_SFX_TREAD_ENABLED": 25,
@@ -61,11 +60,11 @@
       "KEY_COLOR_TREAD_DIM": 28,
       "KEY_JP_DAIJI": 29,
       "KEY_WEEKDAY_STYLE": 30,
-      "KEY_FOLLOW_QUIET_TIME": 31,
-      "KEY_QUIET_DISABLE_ANIM": 32,
-      "KEY_INACTIVE_MODE": 33,
       "KEY_INACTIVE_MINUTES": 34,
-      "KEY_INACTIVE_FOLLOW_SLEEP": 35
+      "KEY_RULE_QUIET_TIME": 36,
+      "KEY_RULE_SCHEDULE": 37,
+      "KEY_RULE_IDLE": 38,
+      "KEY_RULE_SLEEP": 39
     },
     "resources": {
       "media": [

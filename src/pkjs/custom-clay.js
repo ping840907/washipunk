@@ -1,6 +1,19 @@
 module.exports = function(minified) {
   var clayConfig = this;
 
+  var RULE_KEYS = [
+    'KEY_RULE_QUIET_TIME',
+    'KEY_RULE_SCHEDULE',
+    'KEY_RULE_IDLE',
+    'KEY_RULE_SLEEP'
+  ];
+
+  var POWER_LEVEL_LABELS = {
+    zh: ['關閉', '僅靜音', '停用動畫', '關起鐵捲簾'],
+    en: ['Off', 'Mute Only', 'Disable Animations', 'Shutter Sleep'],
+    ja: ['オフ', '消音のみ', 'アニメ停止', 'シャッター休止']
+  };
+
   var I18N = {
     zh: {
       ids: {
@@ -9,7 +22,8 @@ module.exports = function(minified) {
         heading_numerals: '數字字樣',
         heading_format: '時間格式與版面',
         heading_anim: '動畫與機械音效',
-        heading_inactive: '非活躍節能模式',
+        heading_power: '省電與安靜規則',
+        text_power_rules: '多條規則重疊時，自動套用最省電的一項；鐵捲簾於亮背光、輕敲或移動時拉開。',
         btn_submit: '儲存設定'
       },
       keys: {
@@ -52,57 +66,19 @@ module.exports = function(minified) {
           '可選擇中文小寫（週日～週六）、中文大寫（週壹～週陸）或日本制單字置中（日～土）。',
           ['中文小寫（週一～週六）', '中文大寫（週壹～週陸）', '日本制（日月火水木金土）']
         ],
-        KEY_ANIMATION_ENABLED: [
-          '啟用翻轉與履帶動畫',
-          '開啟後啟用翻轉與履帶動畫，並展開機械音效設定；關閉則靜態切換且不播放音效。'
-        ],
-        KEY_SOUND_ENABLED: [
-          '啟用機械音效',
-          '開啟後播放履帶、齒輪與字牌翻動音效，並展開音量、個別音效、Quiet Time 連動與安靜時段設定（手錶系統靜音時亦會自動靜音）。'
-        ],
-        KEY_SOUND_VOLUME: [
-          '音效音量',
-          '調整機械音效播放音量（5%～100%，預設 20%）。'
-        ],
-        KEY_SFX_TREAD_ENABLED: [
-          '履帶滾動聲',
-          '分鐘與星期履帶捲動時播放輕柔的履帶滾動聲。'
-        ],
-        KEY_SFX_GEAR_ENABLED: [
-          '機械齒輪聲',
-          '任何履帶捲動或字牌／字塊翻動時皆會播放細微齒輪運轉聲。'
-        ],
-        KEY_SFX_FLIP_ENABLED: [
-          '字牌／字塊翻動聲',
-          '小時、日期字塊與分／整／半／刻銘牌翻轉時播放翻動與定位聲。'
-        ],
-        KEY_FOLLOW_QUIET_TIME: [
-          '跟隨手錶 Quiet Time（勿擾模式）',
-          '開啟後，當手錶處於系統 Quiet Time 時自動靜音；可與下方安靜時段共存，兩者皆未觸發時才播放音效。'
-        ],
-        KEY_QUIET_HOURS_ENABLED: [
-          '啟用安靜時段',
-          '開啟後展開起訖時間設定，在指定時段內自動靜音（支援跨午夜，例如 23 時至 7 時）。'
-        ],
-        KEY_QUIET_START_HOUR: ['安靜時段開始（時，24 小時制）'],
-        KEY_QUIET_END_HOUR: ['安靜時段結束（時，24 小時制）'],
-        KEY_QUIET_DISABLE_ANIM: [
-          '靜音期間同步停用動畫',
-          '開啟後，當處於手錶 Quiet Time（已啟用連動）或自訂安靜時段內時，除靜音外亦會暫停翻轉與履帶動畫改為靜態切換（節省電量）。'
-        ],
-        KEY_INACTIVE_MODE: [
-          '非活躍狀態行為',
-          '手錶靜止達設定時間（或進入睡眠）時的省電方式；亮背光、甩腕輕敲、回到錶盤或恢復移動時立即喚醒。',
-          ['關閉', '僅停用動畫與音效', '鐵捲簾休眠（喚醒拉開）']
-        ],
-        KEY_INACTIVE_MINUTES: [
-          '靜止進入門檻（分鐘）',
-          '連續無明顯移動達此分鐘數後進入非活躍狀態（1～60 分鐘，預設 10 分鐘）。'
-        ],
-        KEY_INACTIVE_FOLLOW_SLEEP: [
-          '計入系統睡眠偵測',
-          '開啟後，當 Pebble Health 偵測處於睡眠狀態時亦自動進入非活躍模式。'
-        ]
+        KEY_ANIMATION_ENABLED: ['啟用翻轉與履帶動畫'],
+        KEY_SOUND_ENABLED: ['啟用機械音效'],
+        KEY_SOUND_VOLUME: ['音效音量'],
+        KEY_SFX_TREAD_ENABLED: ['履帶滾動聲'],
+        KEY_SFX_GEAR_ENABLED: ['機械齒輪聲'],
+        KEY_SFX_FLIP_ENABLED: ['字牌／字塊翻動聲'],
+        KEY_RULE_QUIET_TIME: ['系統勿擾（Quiet Time）'],
+        KEY_RULE_SCHEDULE: ['自訂排程時段'],
+        KEY_QUIET_START_HOUR: ['開始時間（時）'],
+        KEY_QUIET_END_HOUR: ['結束時間（時）'],
+        KEY_RULE_IDLE: ['手錶靜止（非活躍）'],
+        KEY_INACTIVE_MINUTES: ['靜止門檻（分鐘）'],
+        KEY_RULE_SLEEP: ['偵測入睡（Health）']
       }
     },
     en: {
@@ -111,8 +87,9 @@ module.exports = function(minified) {
         heading_colors: 'Colors',
         heading_numerals: 'Numerals',
         heading_format: 'Format & Layout',
-        heading_anim: 'Animation & Mechanical Sound',
-        heading_inactive: 'Inactivity & Power Saving',
+        heading_anim: 'Animation & Sound',
+        heading_power: 'Power Saving & Quiet Rules',
+        text_power_rules: 'When rules overlap, the strictest one applies. Shutter opens on backlight, tap, or motion.',
         btn_submit: 'Save Settings'
       },
       keys: {
@@ -155,57 +132,19 @@ module.exports = function(minified) {
           'Choose Chinese lowercase (週日–週六), Chinese formal (週壹–週陸), or Japanese centered (日–土).',
           ['Chinese Lowercase (週一–週六)', 'Chinese Formal (週壹–週陸)', 'Japanese (日月火水木金土)']
         ],
-        KEY_ANIMATION_ENABLED: [
-          'Enable Flip & Tread Animations',
-          'Enables block flip and tread rolling animations and shows sound options. Off switches statically without sound.'
-        ],
-        KEY_SOUND_ENABLED: [
-          'Enable Mechanical Sound',
-          'Plays tread, gear, and detent sounds and expands mixer, Quiet Time link & quiet hours (respects system mute).'
-        ],
-        KEY_SOUND_VOLUME: [
-          'Sound Volume',
-          'Adjusts mechanical sound volume (5%–100%, default 20%).'
-        ],
-        KEY_SFX_TREAD_ENABLED: [
-          'Tread Rolling Sound',
-          'Plays a gentle rolling sound while minute and weekday treads move.'
-        ],
-        KEY_SFX_GEAR_ENABLED: [
-          'Gear Escapement Sound',
-          'Plays fine escapement ticks whenever any tread rolls or block flips.'
-        ],
-        KEY_SFX_FLIP_ENABLED: [
-          'Prism / Block Flip Sound',
-          'Plays crisp metallic detent clicks when hour, date, or minute unit prisms flip.'
-        ],
-        KEY_FOLLOW_QUIET_TIME: [
-          'Follow Watch Quiet Time',
-          'Mutes mechanical sounds while the watch is in system Quiet Time. Coexists with Quiet Hours below; sounds play only when neither is active.'
-        ],
-        KEY_QUIET_HOURS_ENABLED: [
-          'Enable Quiet Hours',
-          'Expands start/end sliders to mute automatically during the selected hours (supports overnight, e.g. 23 to 7).'
-        ],
-        KEY_QUIET_START_HOUR: ['Quiet Hours Start (24h)'],
-        KEY_QUIET_END_HOUR: ['Quiet Hours End (24h)'],
-        KEY_QUIET_DISABLE_ANIM: [
-          'Disable Animations During Quiet',
-          'When on, pauses flip & tread animations (switches statically to save battery) whenever followed Quiet Time or Quiet Hours is active.'
-        ],
-        KEY_INACTIVE_MODE: [
-          'Inactive Behavior',
-          'Power-saving action when the watch stays still for the threshold (or during sleep); wakes immediately on backlight, wrist flick, app focus, or movement.',
-          ['Off', 'Disable Animations & Sound', 'Shutter Sleep (Opens on Wake)']
-        ],
-        KEY_INACTIVE_MINUTES: [
-          'Stillness Timeout (Minutes)',
-          'Minutes without notable motion before entering inactive mode (1–60 min, default 10).'
-        ],
-        KEY_INACTIVE_FOLLOW_SLEEP: [
-          'Include System Sleep Detection',
-          'Also enters inactive mode automatically when Pebble Health detects you are sleeping.'
-        ]
+        KEY_ANIMATION_ENABLED: ['Flip & Tread Animations'],
+        KEY_SOUND_ENABLED: ['Mechanical Sound'],
+        KEY_SOUND_VOLUME: ['Sound Volume'],
+        KEY_SFX_TREAD_ENABLED: ['Tread Rolling'],
+        KEY_SFX_GEAR_ENABLED: ['Gear Escapement'],
+        KEY_SFX_FLIP_ENABLED: ['Block & Prism Flip'],
+        KEY_RULE_QUIET_TIME: ['Watch Quiet Time'],
+        KEY_RULE_SCHEDULE: ['Scheduled Hours'],
+        KEY_QUIET_START_HOUR: ['Start Hour (24h)'],
+        KEY_QUIET_END_HOUR: ['End Hour (24h)'],
+        KEY_RULE_IDLE: ['Watch Stillness (Idle)'],
+        KEY_INACTIVE_MINUTES: ['Stillness Timeout (Min)'],
+        KEY_RULE_SLEEP: ['Sleep Detection (Health)']
       }
     },
     ja: {
@@ -215,7 +154,8 @@ module.exports = function(minified) {
         heading_numerals: '数字スタイル',
         heading_format: '時刻フォーマットと配置',
         heading_anim: 'アニメーションと機械音',
-        heading_inactive: '非アクティブ省電力',
+        heading_power: '省電力・おやすみルール',
+        text_power_rules: '複数条件が重なる場合は最も省電力な設定を優先。シャッターは点灯・タップ・動きで開きます。',
         btn_submit: '設定を保存'
       },
       keys: {
@@ -258,59 +198,27 @@ module.exports = function(minified) {
           '中国語小字（週日〜週六）・中国語大字（週壹〜週陸）・日本式中央1文字（日〜土）から選択します。',
           ['中国語・小字（週一〜週六）', '中国語・大字（週壹〜週陸）', '日本式（日月火水木金土）']
         ],
-        KEY_ANIMATION_ENABLED: [
-          '回転・ベルトアニメーションを有効化',
-          'オンでアニメーションと機械音設定を展開します。オフ時は静止切替となり音も鳴りません。'
-        ],
-        KEY_SOUND_ENABLED: [
-          '機械音を有効化',
-          'オンでベルト・歯車・回転音を再生し、音量・個別音・Quiet Time 連動・消音時間帯の設定を展開します（本体の消音設定も反映）。'
-        ],
-        KEY_SOUND_VOLUME: [
-          '音量',
-          '機械音の再生音量を調整します（5%〜100%、既定 20%）。'
-        ],
-        KEY_SFX_TREAD_ENABLED: [
-          'ベルト回転音',
-          '分および曜日のベルト送りに合わせて柔らかな回転音を再生します。'
-        ],
-        KEY_SFX_GEAR_ENABLED: [
-          '歯車・脱進機音',
-          'ベルト送りや文字ブロック回転時に繊細な歯車音を再生します。'
-        ],
-        KEY_SFX_FLIP_ENABLED: [
-          'プレート／ブロック回転音',
-          '時・日付ブロックおよび分／整／半／刻プレート回転時にクリック音を再生します。'
-        ],
-        KEY_FOLLOW_QUIET_TIME: [
-          '本体の Quiet Time に連動',
-          'オン時、本体が Quiet Time（おやすみモード）の間は自動消音します。下のおやすみ時間帯と併用でき、両方とも非該当のときのみ再生します。'
-        ],
-        KEY_QUIET_HOURS_ENABLED: [
-          'おやすみ時間帯を有効化',
-          '開始・終了時刻を展開し、指定時間帯は自動消音します（例：23時〜7時の日またぎ対応）。'
-        ],
-        KEY_QUIET_START_HOUR: ['消音開始時刻（時・24時間制）'],
-        KEY_QUIET_END_HOUR: ['消音終了時刻（時・24時間制）'],
-        KEY_QUIET_DISABLE_ANIM: [
-          '消音中はアニメーションも停止',
-          'オン時、連動中の Quiet Time またはおやすみ時間帯の間は消音に加えてアニメーションも停止し、静止切替にします（省電力）。'
-        ],
-        KEY_INACTIVE_MODE: [
-          '非アクティブ時の動作',
-          '静止時間がしきい値に達したとき（または睡眠中）の省電力動作。バックライト点灯・手首の振り・復帰・動き再開で即座に解除されます。',
-          ['オフ', 'アニメーションと機械音を停止', 'シャッター休止（復帰時に開く）']
-        ],
-        KEY_INACTIVE_MINUTES: [
-          '静止判定時間（分）',
-          '目立った動きがない状態がこの分数続くと非アクティブに移行します（1〜60分、既定 10分）。'
-        ],
-        KEY_INACTIVE_FOLLOW_SLEEP: [
-          'システムの睡眠検出を含める',
-          'オン時、Pebble Health が睡眠中と判定した際も自動的に非アクティブモードに入ります。'
-        ]
+        KEY_ANIMATION_ENABLED: ['回転・ベルトアニメーション'],
+        KEY_SOUND_ENABLED: ['機械音'],
+        KEY_SOUND_VOLUME: ['音量'],
+        KEY_SFX_TREAD_ENABLED: ['ベルト回転音'],
+        KEY_SFX_GEAR_ENABLED: ['歯車・脱進機音'],
+        KEY_SFX_FLIP_ENABLED: ['プレート・ブロック回転音'],
+        KEY_RULE_QUIET_TIME: ['本体 Quiet Time'],
+        KEY_RULE_SCHEDULE: ['指定時間帯'],
+        KEY_QUIET_START_HOUR: ['開始時刻（時）'],
+        KEY_QUIET_END_HOUR: ['終了時刻（時）'],
+        KEY_RULE_IDLE: ['静止時（非アクティブ）'],
+        KEY_INACTIVE_MINUTES: ['静止判定（分）'],
+        KEY_RULE_SLEEP: ['睡眠検出（Health）']
       }
     }
+  };
+
+  var NO_SPEAKER_HEADING = {
+    zh: '動畫',
+    en: 'Animation',
+    ja: 'アニメーション'
   };
 
   function setVisible(keys, visible) {
@@ -325,34 +233,47 @@ module.exports = function(minified) {
     }
   }
 
-  var NO_SPEAKER_COPY = {
-    zh: {
-      heading_anim: '動畫',
-      anim_desc: '開啟後啟用翻轉與履帶動畫；關閉則靜態切換。',
-      inactive_opt1: '僅停用動畫'
-    },
-    en: {
-      heading_anim: 'Animation',
-      anim_desc: 'Enables block flip and tread rolling animations. Off switches statically.',
-      inactive_opt1: 'Disable Animations Only'
-    },
-    ja: {
-      heading_anim: 'アニメーション',
-      anim_desc: 'オンで回転・ベルトアニメーションを有効化します。オフ時は静止切替となります。',
-      inactive_opt1: 'アニメーションのみ停止'
+  function rebuildRuleSelect(item, labels, allowMute, allowNoAnim) {
+    if (!item || !item.$manipulatorTarget) return;
+    var selectEl = item.$manipulatorTarget[0];
+    if (!selectEl) return;
+
+    var curVal = String(item.get());
+    var allowed = ['0'];
+    if (allowMute) allowed.push('1');
+    if (allowNoAnim) allowed.push('2');
+    allowed.push('3');
+
+    var nextVal = (allowed.indexOf(curVal) !== -1) ? curVal : '0';
+
+    while (selectEl.firstChild) {
+      selectEl.removeChild(selectEl.firstChild);
     }
-  };
+    for (var i = 0; i < allowed.length; i++) {
+      var v = allowed[i];
+      var opt = document.createElement('option');
+      opt.value = v;
+      opt.textContent = labels[parseInt(v, 10)] || v;
+      opt.className = 'item-select-option';
+      selectEl.appendChild(opt);
+    }
+    selectEl.value = nextVal;
+
+    var selIdx = selectEl.selectedIndex;
+    if (selIdx >= 0 && selectEl.options[selIdx]) {
+      item.$element.select('.value').set('innerHTML', selectEl.options[selIdx].innerHTML);
+    }
+  }
 
   function applyLanguage(lang, hasSpeaker) {
     var pack = I18N[lang] || I18N.zh;
-    var nsPack = NO_SPEAKER_COPY[lang] || NO_SPEAKER_COPY.zh;
     var idKey;
     for (idKey in pack.ids) {
       if (Object.prototype.hasOwnProperty.call(pack.ids, idKey)) {
         var idItem = clayConfig.getItemById(idKey);
         if (idItem) {
           var idText = (!hasSpeaker && idKey === 'heading_anim')
-            ? nsPack.heading_anim
+            ? (NO_SPEAKER_HEADING[lang] || NO_SPEAKER_HEADING.zh)
             : pack.ids[idKey];
           idItem.set(idText);
         }
@@ -366,19 +287,13 @@ module.exports = function(minified) {
         var entry = pack.keys[mKey];
         keyItem.$element.select('.label').set('innerHTML', entry[0]);
         if (entry.length > 1) {
-          var descText = (!hasSpeaker && mKey === 'KEY_ANIMATION_ENABLED')
-            ? nsPack.anim_desc
-            : entry[1];
-          keyItem.$element.select('.description').set('innerHTML', descText);
+          keyItem.$element.select('.description').set('innerHTML', entry[1]);
         }
         if (entry.length > 2 && entry[2] && keyItem.$manipulatorTarget) {
           var $opts = keyItem.$manipulatorTarget.select('option');
           var labels = entry[2];
           for (var oi = 0; oi < labels.length && oi < $opts.length; oi++) {
-            var optLabel = (!hasSpeaker && mKey === 'KEY_INACTIVE_MODE' && oi === 1)
-              ? nsPack.inactive_opt1
-              : labels[oi];
-            $opts[oi].innerHTML = optLabel;
+            $opts[oi].innerHTML = labels[oi];
           }
           var selIdx = keyItem.$manipulatorTarget.get('selectedIndex');
           if (selIdx >= 0 && selIdx < $opts.length && $opts[selIdx]) {
@@ -403,9 +318,8 @@ module.exports = function(minified) {
     var weekdayStyle = clayConfig.getItemByMessageKey('KEY_WEEKDAY_STYLE');
     var animEnabled = clayConfig.getItemByMessageKey('KEY_ANIMATION_ENABLED');
     var soundEnabled = clayConfig.getItemByMessageKey('KEY_SOUND_ENABLED');
-    var followQuiet = clayConfig.getItemByMessageKey('KEY_FOLLOW_QUIET_TIME');
-    var quietEnabled = clayConfig.getItemByMessageKey('KEY_QUIET_HOURS_ENABLED');
-    var inactiveMode = clayConfig.getItemByMessageKey('KEY_INACTIVE_MODE');
+    var ruleSchedule = clayConfig.getItemByMessageKey('KEY_RULE_SCHEDULE');
+    var ruleIdle = clayConfig.getItemByMessageKey('KEY_RULE_IDLE');
 
     var colorKeys = [
       'KEY_COLOR_CHASSIS_BG',
@@ -428,17 +342,11 @@ module.exports = function(minified) {
       'KEY_SOUND_VOLUME',
       'KEY_SFX_TREAD_ENABLED',
       'KEY_SFX_GEAR_ENABLED',
-      'KEY_SFX_FLIP_ENABLED',
-      'KEY_FOLLOW_QUIET_TIME',
-      'KEY_QUIET_HOURS_ENABLED'
+      'KEY_SFX_FLIP_ENABLED'
     ];
-    var quietHourKeys = [
+    var scheduleHourKeys = [
       'KEY_QUIET_START_HOUR',
       'KEY_QUIET_END_HOUR'
-    ];
-    var inactiveDetailKeys = [
-      'KEY_INACTIVE_MINUTES',
-      'KEY_INACTIVE_FOLLOW_SLEEP'
     ];
 
     function syncChineseOptions() {
@@ -455,28 +363,32 @@ module.exports = function(minified) {
       setVisible(['KEY_JP_DAIJI'], !!anyUpper);
     }
 
-    function syncAnimAndSound() {
+    function syncRuleDetails() {
+      var schedOn = ruleSchedule ? (String(ruleSchedule.get()) !== '0') : false;
+      var idleOn = ruleIdle ? (String(ruleIdle.get()) !== '0') : false;
+      setVisible(scheduleHourKeys, schedOn);
+      setVisible(['KEY_INACTIVE_MINUTES'], idleOn);
+    }
+
+    function syncAnimAndRules() {
+      var animOn = animEnabled ? !!animEnabled.get() : true;
+      var soundOn = hasSpeaker && animOn && (soundEnabled ? !!soundEnabled.get() : true);
+
       if (!hasSpeaker) {
         setVisible(['KEY_SOUND_ENABLED'], false);
         setVisible(soundDetailKeys, false);
-        setVisible(quietHourKeys, false);
-        setVisible(['KEY_QUIET_DISABLE_ANIM'], false);
-        return;
+      } else {
+        setVisible(['KEY_SOUND_ENABLED'], animOn);
+        setVisible(soundDetailKeys, soundOn);
       }
-      var animOn = animEnabled ? !!animEnabled.get() : true;
-      var soundOn = animOn && (soundEnabled ? !!soundEnabled.get() : true);
-      var followOn = soundOn && (followQuiet ? !!followQuiet.get() : true);
-      var quietOn = soundOn && (quietEnabled ? !!quietEnabled.get() : false);
 
-      setVisible(['KEY_SOUND_ENABLED'], animOn);
-      setVisible(soundDetailKeys, soundOn);
-      setVisible(quietHourKeys, quietOn);
-      setVisible(['KEY_QUIET_DISABLE_ANIM'], followOn || quietOn);
-    }
-
-    function syncInactiveOptions() {
-      var modeVal = inactiveMode ? String(inactiveMode.get()) : '0';
-      setVisible(inactiveDetailKeys, modeVal !== '0');
+      var curLang = langSelect ? langSelect.get() : 'zh';
+      var lvlLabels = POWER_LEVEL_LABELS[curLang] || POWER_LEVEL_LABELS.zh;
+      for (var i = 0; i < RULE_KEYS.length; i++) {
+        var rItem = clayConfig.getItemByMessageKey(RULE_KEYS[i]);
+        rebuildRuleSelect(rItem, lvlLabels, soundOn, animOn);
+      }
+      syncRuleDetails();
     }
 
     if (isBW) {
@@ -503,6 +415,7 @@ module.exports = function(minified) {
     if (langSelect) {
       langSelect.on('change', function() {
         applyLanguage(langSelect.get(), hasSpeaker);
+        syncAnimAndRules();
       });
     }
 
@@ -525,24 +438,20 @@ module.exports = function(minified) {
       weekdayStyle.on('change', syncChineseOptions);
     }
     if (animEnabled) {
-      animEnabled.on('change', syncAnimAndSound);
+      animEnabled.on('change', syncAnimAndRules);
     }
     if (soundEnabled) {
-      soundEnabled.on('change', syncAnimAndSound);
+      soundEnabled.on('change', syncAnimAndRules);
     }
-    if (followQuiet) {
-      followQuiet.on('change', syncAnimAndSound);
+    if (ruleSchedule) {
+      ruleSchedule.on('change', syncRuleDetails);
     }
-    if (quietEnabled) {
-      quietEnabled.on('change', syncAnimAndSound);
-    }
-    if (inactiveMode) {
-      inactiveMode.on('change', syncInactiveOptions);
+    if (ruleIdle) {
+      ruleIdle.on('change', syncRuleDetails);
     }
 
     applyLanguage(langSelect ? langSelect.get() : 'zh', hasSpeaker);
     syncChineseOptions();
-    syncAnimAndSound();
-    syncInactiveOptions();
+    syncAnimAndRules();
   });
 };

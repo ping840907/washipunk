@@ -23,8 +23,8 @@ static bool s_initialized = false;
 static int s_min_anim_dur[4] = { 360, 360, 360, 360 };
 static int s_week_anim_dur = 380;
 
-// Inactivity & shutter sleep state
-static bool s_is_inactive = false;
+// Power-saving & shutter state
+static bool s_idle_active = false;
 static uint8_t s_idle_minutes = 0;
 static bool s_manual_wake_grace = false;
 static int s_shutter_target = 0;
@@ -192,9 +192,7 @@ static void stop_anim_timer(void) {
     }
 }
 
-#ifdef PBL_SPEAKER
-static bool is_in_quiet_hours(int hour, bool enabled, uint8_t start_hour, uint8_t end_hour) {
-    if (!enabled) return false;
+static bool is_in_quiet_hours(int hour, uint8_t start_hour, uint8_t end_hour) {
     if (start_hour == end_hour) return true;
     if (start_hour < end_hour) {
         return (hour >= start_hour && hour < end_hour);
@@ -202,25 +200,35 @@ static bool is_in_quiet_hours(int hour, bool enabled, uint8_t start_hour, uint8_
     return (hour >= start_hour || hour < end_hour);
 }
 
-static bool is_quiet_now(int hour) {
-    bool in_quiet_hours = is_in_quiet_hours(hour, s_settings.quiet_hours_enabled,
-                                            s_settings.quiet_start_hour, s_settings.quiet_end_hour);
-    bool in_system_quiet = s_settings.follow_quiet_time && quiet_time_is_active();
-    return in_quiet_hours || in_system_quiet;
-}
-#endif
-
-static bool is_anim_suppressed_by_quiet(int hour) {
-#ifdef PBL_SPEAKER
-    return s_settings.sound_enabled && s_settings.quiet_disable_anim && is_quiet_now(hour);
+static bool is_system_sleeping(void) {
+#if defined(PBL_HEALTH)
+    HealthActivityMask mask = health_service_peek_current_activities();
+    return (mask & (HealthActivitySleep | HealthActivityRestfulSleep)) != 0;
 #else
-    (void)hour;
     return false;
 #endif
 }
 
-static void refresh_time(struct tm *t, bool animate) {
+static uint8_t get_env_power_level(const struct tm *t) {
+    uint8_t lvl = POWER_LEVEL_OFF;
+    if (s_settings.rule_quiet_time > lvl && quiet_time_is_active()) {
+        lvl = s_settings.rule_quiet_time;
+    }
+    if (s_settings.rule_schedule > lvl && t &&
+        is_in_quiet_hours(t->tm_hour, s_settings.quiet_start_hour, s_settings.quiet_end_hour)) {
+        lvl = s_settings.rule_schedule;
+    }
+    if (s_settings.rule_sleep > lvl && is_system_sleeping()) {
+        lvl = s_settings.rule_sleep;
+    }
+    return lvl;
+}
+
+static void refresh_time(struct tm *t, bool animate, bool mute_sound) {
     if (!t) return;
+#ifndef PBL_SPEAKER
+    (void)mute_sound;
+#endif
 
     if (!s_initialized) {
         compute_target_state(t, &s_state);
@@ -238,19 +246,7 @@ static void refresh_time(struct tm *t, bool animate) {
 
     bool hour_changed = (memcmp(s_state.hour, next_st.hour, sizeof(s_state.hour)) != 0);
     bool date_changed = (memcmp(s_state.date, next_st.date, sizeof(s_state.date)) != 0);
-
-#ifdef PBL_SPEAKER
-    bool is_quiet = false;
     bool allow_anim = animate && s_settings.animation_enabled;
-    if (allow_anim) {
-        is_quiet = is_quiet_now(t->tm_hour);
-        if (s_settings.sound_enabled && s_settings.quiet_disable_anim && is_quiet) {
-            allow_anim = false;
-        }
-    }
-#else
-    bool allow_anim = animate && s_settings.animation_enabled;
-#endif
 
     if (allow_anim) {
 #ifdef PBL_SPEAKER
@@ -258,7 +254,6 @@ static void refresh_time(struct tm *t, bool animate) {
         uint16_t flip_ms = 0;
         uint8_t flip_clicks = 0;
 #endif
-
         if (hour_changed) {
             memcpy(next_st.prev_hour, s_state.hour, sizeof(s_state.hour));
             next_st.hour_anim_p = 0;
@@ -332,7 +327,7 @@ static void refresh_time(struct tm *t, bool animate) {
             stop_anim_timer();
             s_anim_timer = app_timer_register(ANIM_STEP_MS, anim_timer_cb, NULL);
 #ifdef PBL_SPEAKER
-            if (s_settings.sound_enabled && !is_quiet && s_settings.sound_volume > 0) {
+            if (s_settings.sound_enabled && !mute_sound && s_settings.sound_volume > 0) {
                 uint16_t raw_gear_ms = (tread_ms > flip_ms) ? tread_ms : flip_ms;
                 uint16_t play_tread_ms = s_settings.sfx_tread_enabled ? tread_ms : 0;
                 uint16_t play_gear_ms  = s_settings.sfx_gear_enabled  ? raw_gear_ms : 0;
@@ -362,7 +357,7 @@ static void refresh_time(struct tm *t, bool animate) {
     }
 }
 
-// ==================== Inactivity Detection & Wake ====================
+// ==================== Power-Saving Detection & Wake ====================
 
 static void snapshot_accel_baseline(void) {
     AccelData ad;
@@ -372,16 +367,6 @@ static void snapshot_accel_baseline(void) {
         s_last_az = ad.z;
         s_has_last_accel = true;
     }
-}
-
-static bool is_system_sleeping(void) {
-#if defined(PBL_HEALTH)
-    if (!s_settings.inactive_follow_sleep) return false;
-    HealthActivityMask mask = health_service_peek_current_activities();
-    return (mask & (HealthActivitySleep | HealthActivityRestfulSleep)) != 0;
-#else
-    return false;
-#endif
 }
 
 static bool check_minute_had_movement(void) {
@@ -424,12 +409,12 @@ static bool check_minute_had_movement(void) {
     return false;
 }
 
-static void wake_from_inactivity(bool manual_wake);
+static void wake_from_power_save(bool manual_wake);
 
 static void accel_tap_handler(AccelAxisType axis, int32_t direction) {
     (void)axis;
     (void)direction;
-    wake_from_inactivity(true);
+    wake_from_power_save(true);
 }
 
 static void set_tap_wake_enabled(bool enable) {
@@ -444,19 +429,25 @@ static void set_tap_wake_enabled(bool enable) {
 
 static void backlight_handler(bool on) {
     if (on) {
-        wake_from_inactivity(true);
+        wake_from_power_save(true);
     }
 }
 
 static void app_focus_did_focus(bool in_focus) {
     if (in_focus) {
-        wake_from_inactivity(true);
+        wake_from_power_save(true);
     }
 }
 
+static bool needs_wake_services(void) {
+    return (s_settings.rule_idle != POWER_LEVEL_OFF) ||
+           (s_settings.rule_quiet_time == POWER_LEVEL_SHUTTER) ||
+           (s_settings.rule_schedule == POWER_LEVEL_SHUTTER) ||
+           (s_settings.rule_sleep == POWER_LEVEL_SHUTTER);
+}
+
 static void sync_inactivity_services(void) {
-    bool enabled = (s_settings.inactive_mode != INACTIVE_MODE_OFF);
-    if (enabled) {
+    if (needs_wake_services()) {
         if (!s_backlight_subscribed) {
             backlight_service_subscribe(backlight_handler);
             s_backlight_subscribed = true;
@@ -467,7 +458,7 @@ static void sync_inactivity_services(void) {
             });
             s_focus_subscribed = true;
         }
-        set_tap_wake_enabled(s_is_inactive);
+        set_tap_wake_enabled(s_idle_active || s_shutter_target > 0);
     } else {
         if (s_backlight_subscribed) {
             backlight_service_unsubscribe();
@@ -478,7 +469,7 @@ static void sync_inactivity_services(void) {
             s_focus_subscribed = false;
         }
         set_tap_wake_enabled(false);
-        s_is_inactive = false;
+        s_idle_active = false;
         s_idle_minutes = 0;
         s_manual_wake_grace = false;
         s_shutter_target = 0;
@@ -486,38 +477,32 @@ static void sync_inactivity_services(void) {
     }
 }
 
-static void enter_inactive(struct tm *t) {
-    s_is_inactive = true;
+static void enter_shutter(void) {
     s_manual_wake_grace = false;
+    s_shutter_target = 1000;
     set_tap_wake_enabled(true);
 
-    if (s_settings.inactive_mode == INACTIVE_MODE_SHUTTER) {
-        s_shutter_target = 1000;
-        bool allow_anim = s_settings.animation_enabled &&
-                          (!t || !is_anim_suppressed_by_quiet(t->tm_hour));
-        if (allow_anim && s_state.shutter_close_p < 1000) {
-            stop_anim_timer();
-            s_anim_timer = app_timer_register(ANIM_STEP_MS, anim_timer_cb, NULL);
-        } else {
-            s_state.shutter_close_p = 1000;
-            settle_previous_state(&s_state);
-            settle_all_anims(&s_state);
-            stop_anim_timer();
-        }
+    if (s_settings.animation_enabled && s_state.shutter_close_p < 1000) {
+        stop_anim_timer();
+        s_anim_timer = app_timer_register(ANIM_STEP_MS, anim_timer_cb, NULL);
+    } else {
+        s_state.shutter_close_p = 1000;
+        settle_previous_state(&s_state);
+        settle_all_anims(&s_state);
+        stop_anim_timer();
+    }
 #ifdef PBL_SPEAKER
-        audio_stop();
+    audio_stop();
 #endif
-        if (s_canvas_layer) {
-            layer_mark_dirty(s_canvas_layer);
-        }
+    if (s_canvas_layer) {
+        layer_mark_dirty(s_canvas_layer);
     }
 }
 
-static void wake_from_inactivity(bool manual_wake) {
-    bool was_inactive = s_is_inactive;
+static void wake_from_power_save(bool manual_wake) {
     bool was_shutter_down = (s_state.shutter_close_p > 0 || s_shutter_target > 0);
 
-    s_is_inactive = false;
+    s_idle_active = false;
     s_idle_minutes = 0;
     if (manual_wake) {
         s_manual_wake_grace = true;
@@ -525,100 +510,100 @@ static void wake_from_inactivity(bool manual_wake) {
     set_tap_wake_enabled(false);
     snapshot_accel_baseline();
 
-    if (!was_inactive && !was_shutter_down) {
+    if (!was_shutter_down) {
         return;
     }
 
-    if (was_shutter_down) {
-        time_t now = time(NULL);
-        struct tm *t = localtime(&now);
-        if (t) {
-            compute_target_state(t, &s_state);
-            settle_previous_state(&s_state);
-            settle_all_anims(&s_state);
-        }
-        s_shutter_target = 0;
-        bool allow_anim = s_settings.animation_enabled &&
-                          (!t || !is_anim_suppressed_by_quiet(t->tm_hour));
-        if (allow_anim && s_state.shutter_close_p > 0) {
-            stop_anim_timer();
-            s_anim_timer = app_timer_register(ANIM_STEP_MS, anim_timer_cb, NULL);
+    time_t now = time(NULL);
+    struct tm *t = localtime(&now);
+    if (t) {
+        compute_target_state(t, &s_state);
+        settle_previous_state(&s_state);
+        settle_all_anims(&s_state);
+    }
+    s_shutter_target = 0;
+    if (s_settings.animation_enabled && s_state.shutter_close_p > 0) {
+        stop_anim_timer();
+        s_anim_timer = app_timer_register(ANIM_STEP_MS, anim_timer_cb, NULL);
 #ifdef PBL_SPEAKER
-            bool is_quiet = t ? is_quiet_now(t->tm_hour) : false;
-            if (s_settings.sound_enabled && !is_quiet && s_settings.sound_volume > 0) {
-                uint16_t play_tread_ms = s_settings.sfx_tread_enabled ? SHUTTER_ANIM_MS : 0;
-                uint16_t play_gear_ms  = s_settings.sfx_gear_enabled  ? SHUTTER_ANIM_MS : 0;
-                uint16_t play_flip_ms  = s_settings.sfx_flip_enabled  ? 140 : 0;
-                if (play_tread_ms > 0 || play_gear_ms > 0 || play_flip_ms > 0) {
-                    audio_play_anim(play_tread_ms, play_gear_ms, play_flip_ms,
-                                    play_flip_ms > 0 ? 1 : 0,
-                                    s_settings.sound_volume);
-                }
+        uint8_t env_lvl = get_env_power_level(t);
+        if (s_settings.sound_enabled && env_lvl == POWER_LEVEL_OFF && s_settings.sound_volume > 0) {
+            uint16_t play_tread_ms = s_settings.sfx_tread_enabled ? SHUTTER_ANIM_MS : 0;
+            uint16_t play_gear_ms  = s_settings.sfx_gear_enabled  ? SHUTTER_ANIM_MS : 0;
+            uint16_t play_flip_ms  = s_settings.sfx_flip_enabled  ? 140 : 0;
+            if (play_tread_ms > 0 || play_gear_ms > 0 || play_flip_ms > 0) {
+                audio_play_anim(play_tread_ms, play_gear_ms, play_flip_ms,
+                                play_flip_ms > 0 ? 1 : 0,
+                                s_settings.sound_volume);
             }
+        }
 #endif
-        } else {
-            s_state.shutter_close_p = 0;
-            stop_anim_timer();
+    } else {
+        s_state.shutter_close_p = 0;
+        stop_anim_timer();
 #ifdef PBL_SPEAKER
-            audio_stop();
+        audio_stop();
 #endif
-        }
-        if (s_canvas_layer) {
-            layer_mark_dirty(s_canvas_layer);
-        }
+    }
+    if (s_canvas_layer) {
+        layer_mark_dirty(s_canvas_layer);
     }
 }
 
 static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
     (void)units_changed;
 
-    if (s_settings.inactive_mode != INACTIVE_MODE_OFF) {
-        bool sleeping = is_system_sleeping();
-        bool moved = (s_is_inactive && sleeping) ? false : check_minute_had_movement();
+    uint8_t env_lvl = get_env_power_level(tick_time);
+    bool shutter_closed = (s_shutter_target == 1000);
 
-        if (s_is_inactive) {
-            if (moved && !sleeping) {
-                bool was_shutter = (s_state.shutter_close_p > 0 || s_shutter_target > 0);
-                wake_from_inactivity(false);
-                if (was_shutter) {
-                    return;
-                }
-            } else {
-                if (s_settings.inactive_mode == INACTIVE_MODE_SHUTTER) {
-                    if (s_shutter_target < 1000) {
-                        enter_inactive(tick_time);
-                    }
-                    // Skip all per-minute drawing while shutter is closed
-                    return;
-                }
-                refresh_time(tick_time, false);
-                return;
-            }
-        } else {
-            if (moved) {
-                s_idle_minutes = 0;
-                if (!sleeping) {
-                    s_manual_wake_grace = false;
-                }
-            } else if (s_idle_minutes < 255) {
-                s_idle_minutes++;
-            }
-
-            uint8_t thresh = s_settings.inactive_minutes > 0 ? s_settings.inactive_minutes : 10;
-            bool sleep_trigger = sleeping && (!s_manual_wake_grace || s_idle_minutes >= 2);
-            bool idle_trigger = (s_idle_minutes >= thresh);
-
-            if (sleep_trigger || idle_trigger) {
-                enter_inactive(tick_time);
-                if (s_settings.inactive_mode == INACTIVE_MODE_NO_ANIM) {
-                    refresh_time(tick_time, false);
-                }
-                return;
-            }
-        }
+    // Already shut by Quiet Time / Schedule / Sleep: skip accel & Health reads and redraws
+    if (shutter_closed && env_lvl == POWER_LEVEL_SHUTTER) {
+        return;
     }
 
-    refresh_time(tick_time, true);
+    if (env_lvl < POWER_LEVEL_SHUTTER) {
+        s_manual_wake_grace = false;
+    }
+
+    bool need_motion = (s_settings.rule_idle != POWER_LEVEL_OFF) ||
+                       (s_manual_wake_grace && env_lvl == POWER_LEVEL_SHUTTER);
+    if (need_motion) {
+        if (check_minute_had_movement()) {
+            s_idle_minutes = 0;
+        } else if (s_idle_minutes < 255) {
+            s_idle_minutes++;
+        }
+    } else {
+        s_idle_minutes = 0;
+    }
+
+    uint8_t thresh = s_settings.inactive_minutes > 0 ? s_settings.inactive_minutes : 10;
+    bool idle_active = (s_settings.rule_idle != POWER_LEVEL_OFF) && (s_idle_minutes >= thresh);
+    uint8_t idle_lvl = idle_active ? s_settings.rule_idle : POWER_LEVEL_OFF;
+    s_idle_active = idle_active;
+
+    uint8_t eff = (env_lvl > idle_lvl) ? env_lvl : idle_lvl;
+
+    // Allow 2-minute peek grace after manual wake during Quiet Time / Schedule / Sleep shutter
+    if (eff == POWER_LEVEL_SHUTTER && idle_lvl < POWER_LEVEL_SHUTTER &&
+        s_manual_wake_grace && s_idle_minutes < 2) {
+        eff = POWER_LEVEL_NO_ANIM;
+    }
+
+    if (eff == POWER_LEVEL_SHUTTER) {
+        if (s_shutter_target < 1000) {
+            enter_shutter();
+        }
+        return;
+    }
+
+    if (s_shutter_target > 0 || s_state.shutter_close_p > 0) {
+        wake_from_power_save(false);
+        return;
+    }
+
+    set_tap_wake_enabled(idle_active);
+    refresh_time(tick_time, eff < POWER_LEVEL_NO_ANIM, eff >= POWER_LEVEL_MUTE);
 }
 
 #ifdef PBL_SPEAKER
@@ -636,7 +621,7 @@ static void on_settings_changed(void) {
 #ifdef PBL_SPEAKER
     sync_audio_with_settings();
 #endif
-    s_is_inactive = false;
+    s_idle_active = false;
     s_idle_minutes = 0;
     s_manual_wake_grace = false;
     s_shutter_target = 0;
@@ -646,7 +631,7 @@ static void on_settings_changed(void) {
 
     time_t now = time(NULL);
     struct tm *t = localtime(&now);
-    refresh_time(t, false);
+    refresh_time(t, false, true);
 }
 
 static void canvas_update_proc(Layer *layer, GContext *ctx) {
@@ -663,7 +648,7 @@ static void window_load(Window *window) {
 
     time_t now = time(NULL);
     struct tm *t = localtime(&now);
-    refresh_time(t, false);
+    refresh_time(t, false, true);
 }
 
 static void window_unload(Window *window) {

@@ -2,9 +2,10 @@
 #include <pebble.h>
 #include <stdbool.h>
 
-#define INACTIVE_MODE_OFF     0
-#define INACTIVE_MODE_NO_ANIM 1
-#define INACTIVE_MODE_SHUTTER 2
+#define POWER_LEVEL_OFF      0
+#define POWER_LEVEL_MUTE     1
+#define POWER_LEVEL_NO_ANIM  2
+#define POWER_LEVEL_SHUTTER  3
 
 typedef struct {
     bool hour_uppercase;
@@ -22,15 +23,14 @@ typedef struct {
     bool sfx_tread_enabled;
     bool sfx_gear_enabled;
     bool sfx_flip_enabled;
-    bool follow_quiet_time;
-    bool quiet_hours_enabled;
+#endif
+    uint8_t rule_quiet_time;
+    uint8_t rule_schedule;
     uint8_t quiet_start_hour;
     uint8_t quiet_end_hour;
-    bool quiet_disable_anim;
-#endif
-    uint8_t inactive_mode;
+    uint8_t rule_idle;
     uint8_t inactive_minutes;
-    bool inactive_follow_sleep;
+    uint8_t rule_sleep;
     bool min_slope_reverse;
     bool use_arabic;
     bool min_zheng_ban;

@@ -27,12 +27,14 @@ var SOUND_KEYS = [
   'KEY_SOUND_VOLUME',
   'KEY_SFX_TREAD_ENABLED',
   'KEY_SFX_GEAR_ENABLED',
-  'KEY_SFX_FLIP_ENABLED',
-  'KEY_FOLLOW_QUIET_TIME',
-  'KEY_QUIET_HOURS_ENABLED',
-  'KEY_QUIET_START_HOUR',
-  'KEY_QUIET_END_HOUR',
-  'KEY_QUIET_DISABLE_ANIM'
+  'KEY_SFX_FLIP_ENABLED'
+];
+
+var RULE_KEYS = [
+  'KEY_RULE_QUIET_TIME',
+  'KEY_RULE_SCHEDULE',
+  'KEY_RULE_IDLE',
+  'KEY_RULE_SLEEP'
 ];
 
 var COLOR_KEYS = [
@@ -87,11 +89,20 @@ Pebble.addEventListener('webviewclosed', function(e) {
     var wsNum = parseInt(wsVal, 10);
     dict.KEY_WEEKDAY_STYLE = { value: isNaN(wsNum) ? 0 : wsNum };
   }
-  if (Object.prototype.hasOwnProperty.call(dict, 'KEY_INACTIVE_MODE')) {
-    var imRaw = dict.KEY_INACTIVE_MODE;
-    var imVal = (typeof imRaw === 'object' && imRaw) ? imRaw.value : imRaw;
-    var imNum = parseInt(imVal, 10);
-    dict.KEY_INACTIVE_MODE = { value: isNaN(imNum) ? 0 : imNum };
+  for (i = 0; i < RULE_KEYS.length; i++) {
+    var rk = RULE_KEYS[i];
+    if (Object.prototype.hasOwnProperty.call(dict, rk)) {
+      var rRaw = dict[rk];
+      var rVal = (typeof rRaw === 'object' && rRaw) ? rRaw.value : rRaw;
+      var rNum = parseInt(rVal, 10);
+      if (isNaN(rNum) || rNum < 0 || rNum > 3) {
+        rNum = 0;
+      }
+      if (!caps.hasSpeaker && rNum === 1) {
+        rNum = 0;
+      }
+      dict[rk] = { value: rNum };
+    }
   }
   Pebble.sendAppMessage(Clay.prepareSettingsForAppMessage(dict), function() {
     console.log('Sent config data to Pebble');
